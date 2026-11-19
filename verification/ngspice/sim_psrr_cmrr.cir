@@ -1,0 +1,19 @@
+* Ngspice Simulation: Small-Signal AC PSRR and CMRR (wind_comp_3v3)
+.include "../../netlist/schematic/wind_comp_3v3.spice"
+
+VDDA vdda 0 DC 3.3 AC 1.0
+VSSA vssa 0 DC 0.0
+VEN  en   0 DC 3.3
+IBIAS vdda ibias DC 5u
+
+VREF_L vl 0 DC 1.10
+VREF_H vh 0 DC 2.20
+VIN vin 0 DC 1.65 AC 0.0
+
+XDUT vin vl vh ibias en vout vout_b vdda vssa wind_comp_3v3
+
+.control
+  ac dec 25 1 100MEG
+  write verification/results/raw_ac_psrr.raw v(vout) v(vdda)
+.endc
+.end

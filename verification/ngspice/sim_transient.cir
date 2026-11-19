@@ -1,0 +1,29 @@
+* Ngspice Simulation: Transient Propagation Delay & Switching (wind_comp_3v3)
+.include "../../netlist/schematic/wind_comp_3v3.spice"
+
+.param vdd_val=3.3
+.param vref_l=1.1
+.param vref_h=2.2
+
+VDDA vdda 0 DC {vdd_val}
+VSSA vssa 0 DC 0.0
+VEN  en   0 DC {vdd_val}
+IBIAS vdda ibias DC 5u
+
+VREF_L vl 0 DC {vref_l}
+VREF_H vh 0 DC {vref_h}
+
+* Input pulse traversing the window
+VIN vin 0 PULSE(0.8 1.65 5n 100p 100p 40n 100n)
+CLOAD vout 0 1.0p
+CLOAD_B vout_b 0 1.0p
+
+XDUT vin vl vh ibias en vout vout_b vdda vssa wind_comp_3v3
+
+.control
+  tran 20p 100n
+  meas tran tp_fall trig v(vin) val=1.10 rise=1 targ v(vout) val=1.65 fall=1
+  meas tran tp_rise trig v(vin) val=2.20 rise=1 targ v(vout) val=1.65 rise=1
+  write verification/results/raw_tran.raw v(vin) v(vout) v(vout_b)
+.endc
+.end

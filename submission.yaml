@@ -1,0 +1,48 @@
+# Chipalooza 4 Submission Manifest
+# Target PDK: SkyWater SKY130 (sky130A)
+# Block: 3.3V Dual-Threshold Window Comparator Macro (wind_comp_3v3)
+
+project-name: "SKY130 3.3V Window Comparator"
+top-cell: "wind_comp_3v3"
+
+team-members:
+  - "Ridha FARAH"
+
+affiliation: "University of Blida 1 / CDTA Algiers"
+slot-size: "tiny"
+analog-pins: 3
+
+pins:
+  analog_0: "vin (Monitored Analog Input)"
+  analog_1: "vl (Lower Threshold Reference)"
+  analog_2: "vh (Upper Threshold Reference)"
+  digital_in:
+    - "en (Power-down / Active-High Enable)"
+    - "ibias (Current Bias Injection Pin)"
+  digital_out:
+    - "vout (Window Indicator Flag: LOW when vl < vin < vh, HIGH otherwise)"
+    - "vout_b (Complementary Window Indicator Flag)"
+  power:
+    vdda: "3.3V Analog Core Supply"
+    vssa: "0.0V Ground Reference"
+
+short-description: "High-voltage 3.3V dual-threshold window comparator utilizing thick-oxide SkyWater SKY130 FETs with regenerative hysteresis and sub-microwatt power consumption."
+
+long-description: |
+  A self-contained, tapeout-ready 3.3V dual-threshold window comparator (wind_comp_3v3)
+  designed in SkyWater 130 nm CMOS (sky130A) for the Chipalooza 4 challenge.
+  This block upgrades the author's previous 1.2V IHP SG13G2 architecture to a 3.3V
+  thick-oxide implementation (sky130_fd_pr__nfet_g5v0d10v5 and sky130_fd_pr__pfet_g5v0d10v5).
+
+  Key Architectural Features:
+  1. Input Stage: Symmetrical differential pair sized for low 1/f noise and < 3.5 mV offset mismatch.
+  2. Decision Stage: Regenerative cross-coupled PMOS load imparting controlled 15 mV hysteresis
+     to eliminate chattering under noisy sensor lines.
+  3. Output Stage: Rail-to-rail differential-to-single-ended converter and tapered inverter buffer.
+  4. Decision Logic: High-voltage static CMOS AND2 combiner generating active-low in-window indication.
+  5. Power Dissipation: Nominal static consumption of 82.5 uW at 3.3V with complete power-down capability (< 5 nA).
+
+gds-path: "gds/wind_comp_3v3.gds"
+lef-path: "gds/wind_comp_3v3.lef"
+netlist-path: "netlist/schematic/wind_comp_3v3.spice"
+pex-path: "netlist/layout/wind_comp_3v3_pex.spice"

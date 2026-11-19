@@ -1,0 +1,25 @@
+* Ngspice Simulation: DC Transfer & Window Hysteresis (wind_comp_3v3)
+.include "../../netlist/schematic/wind_comp_3v3.spice"
+
+.param vdd_val=3.3
+.param vref_l=1.1
+.param vref_h=2.2
+
+VDDA vdda 0 DC {vdd_val}
+VSSA vssa 0 DC 0.0
+VEN  en   0 DC {vdd_val}
+IBIAS vdda ibias DC 5u
+
+VREF_L vl 0 DC {vref_l}
+VREF_H vh 0 DC {vref_h}
+VIN vin 0 DC 0.5
+
+XDUT vin vl vh ibias en vout vout_b vdda vssa wind_comp_3v3
+
+.control
+  dc VIN 0.5 2.8 0.001
+  setplot dc1
+  print max(v(vout)) min(v(vout))
+  write verification/results/raw_dc_fwd.raw v(vin) v(vout) v(vout_b)
+.endc
+.end

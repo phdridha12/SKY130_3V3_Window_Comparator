@@ -1,0 +1,81 @@
+* SPICE netlist for 3.3V Window Comparator Macro (wind_comp_3v3)
+* Technology: SkyWater SKY130 (sky130A) Thick-Oxide Devices
+* Target Supply: VDDA = 3.3V, VSSA = 0.0V
+
+.subckt inv_3v3 a y vdda vssa
+XMP1 y a vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=6.0u l=0.5u nf=2
+XMN1 y a vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=3.0u l=0.5u nf=2
+.ends inv_3v3
+
+.subckt and2_3v3 a b y vdda vssa
+* NAND stage
+XMP1 nand_out a vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=4.0u l=0.5u nf=1
+XMP2 nand_out b vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=4.0u l=0.5u nf=1
+XMN1 nand_out a mid vssa sky130_fd_pr__nfet_g5v0d10v5 w=2.0u l=0.5u nf=1
+XMN2 mid b vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=2.0u l=0.5u nf=1
+* Inverter stage
+XMP3 y nand_out vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=8.0u l=0.5u nf=2
+XMN3 y nand_out vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=4.0u l=0.5u nf=2
+.ends and2_3v3
+
+.subckt decision_circuit_3v3 inp inn outp outn vdda vssa
+* Diode-connected loads
+XM1 outp outp vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=4.0u l=1.0u nf=1
+XM2 outn outn vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=4.0u l=1.0u nf=1
+* Cross-coupled regenerative latch for hysteresis
+XM3 outp outn vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=3.0u l=1.0u nf=1
+XM4 outn outp vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=3.0u l=1.0u nf=1
+.ends decision_circuit_3v3
+
+.subckt final_stage_ota_3v3 inp inn out vdda vssa
+* Differential pair
+XM1 d1 inp tail vssa sky130_fd_pr__nfet_g5v0d10v5 w=6.0u l=0.8u nf=2
+XM2 out inn tail vssa sky130_fd_pr__nfet_g5v0d10v5 w=6.0u l=0.8u nf=2
+* Active mirror load
+XM3 d1 d1 vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=12.0u l=0.8u nf=2
+XM4 out d1 vdda vdda sky130_fd_pr__pfet_g5v0d10v5 w=12.0u l=0.8u nf=2
+* Tail current
+XM5 tail vbias vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=4.0u l=1.0u nf=1
+.ends final_stage_ota_3v3
+
+.subckt comparator_3v3 inp inn ibias en out out_b vdda vssa
+* Bias mirror and enable gating
+XM_BIAS vbias ibias vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=4.0u l=1.0u nf=1
+XM_EN_SW ibias en vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=2.0u l=0.5u nf=1
+XM_TAIL tail vbias vssa vssa sky130_fd_pr__nfet_g5v0d10v5 w=8.0u l=1.0u nf=2
+
+* Input differential pair
+XM1 d1 inp tail vssa sky130_fd_pr__nfet_g5v0d10v5 w=10.0u l=1.0u nf=2
+XM2 d2 inn tail vssa sky130_fd_pr__nfet_g5v0d10v5 w=10.0u l=1.0u nf=2
+
+* Decision regenerative load
+XDEC d1 d2 d1 d2 vdda vssa decision_circuit_3v3
+
+* Final OTA pre-gain
+XOTA d1 d2 ota_out vdda vssa final_stage_ota_3v3
+
+* Digital buffer chain
+XINV1 ota_out out_b vdda vssa inv_3v3
+XINV2 out_b out vdda vssa inv_3v3
+.ends comparator_3v3
+
+.subckt wind_comp_3v3 vin vl vh ibias en vout vout_b vdda vssa
+* Upper comparator: fires when vin > vh
+XCOMP_HIGH vin vh ibias en c_high c_high_b vdda vssa comparator_3v3
+
+* Lower comparator: fires when vin < vl (inp=vl, inn=vin)
+XCOMP_LOW vl vin ibias en c_low c_low_b vdda vssa comparator_3v3
+
+* Logic combiner:
+* When VL < VIN < VH:
+* c_high is LOW (c_high_b is HIGH)
+* c_low is LOW (c_low_b is HIGH)
+* Combining c_high or c_low with AND gives in-window state
+XAND1 c_high_b c_low_b in_window vdda vssa and2_3v3
+
+* Invert for active-low indicator flag:
+* vout = LOW when inside window (VL < VIN < VH)
+* vout = HIGH when out-of-window (alarm)
+XINV_OUT in_window vout vdda vssa inv_3v3
+XINV_OUTB vout vout_b vdda vssa inv_3v3
+.ends wind_comp_3v3

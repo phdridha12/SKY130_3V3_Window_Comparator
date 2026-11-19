@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: 2026 Ridha FARAH
+# SPDX-License-Identifier: Apache-2.0
+# Gitignore for Chipalooza 4 - SkyWater SKY130 3.3V Window Comparator (wind_comp_3v3)
+
+# ==============================================================================
+# Simulation outputs and temporary data
+# ==============================================================================
+*.raw
+*.log
+*.out
+*.val
+*.ext
+*.sim
+*.tr0
+*.ac0
+*.dc0
+*.sw0
+*.bin
+*.tmp
+simulations/
+run/
+build/
+output/
+temp/
+
+# ==============================================================================
+# Xschem backup & autosave files
+# ==============================================================================
+*~
+*.bak
+*.sch~
+*.sym~
+
+# ==============================================================================
+# Magic and KLayout verification artifacts
+# ==============================================================================
+*.lvsdb
+*.drcdb
+*.lyrdb
+*.netgen.lvs
+*.magic.drc
+*.klayout.drc
+*.nodes
+*.res.ext
+extflat/
+
+# ==============================================================================
+# Python bytecode and virtual environments
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+
+# ==============================================================================
+# OS-specific files
+# ==============================================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+
+# ==============================================================================
+# Protection of proprietary / non-public IHP PDK assets if referenced locally
+# ==============================================================================
+# Protect proprietary PDK references and licensed collateral
+*ihp-sg13g2*
+*sg13cmos5l_pr*
+*sg13g2_pr*
+*sg13cmos5l_stdcells*
+*.cdl
+*.lib
+!sky130.lib.spice
+*.gds.gz
+!gds/*.gds
+
+# Keep tracked sign-off results and reports
+!verification/results/*.csv
+!verification/results/*.png
+!verification/results/*.pdf
