@@ -1,172 +1,149 @@
-# Chipalooza 4: 3.3V Thick-Oxide Window Comparator (`wind_comp_3v3`)
 
-[![PDK: SkyWater SKY130](https://img.shields.io/badge/PDK-SkyWater%20SKY130A-blue.svg)](https://github.com/google/skywater-pdk)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
-[![Design Flow: Manual Custom Analog](https://img.shields.io/badge/Flow-Xschem%20%7C%20Ngspice%20%7C%20Magic%20%7C%20Netgen-orange.svg)](docs/proposal/chipalooza4_proposal.tex)
-[![Status: Schematic In-Progress](https://img.shields.io/badge/Status-Manual%20Design%20In--Progress%20%5BPENDING_SIMULATION%5D-yellow.svg)](docs/DATASHEET.md)
+# 3.3V Window Comparator (`WINDCOMP_3v3`)
 
-A self-contained, tapeout-ready **3.3V dual-threshold analog window comparator macro** (`wind_comp_3v3`) designed in **SkyWater 130 nm CMOS (`sky130A`)** for the **Chipalooza 4 Challenge**.
+[![PDK: SkyWater SKY130A](<https://img.shields.io/badge/PDK-SkyWater%20SKY130A-blue.svg>)](https://github.com/google/skywater-pdk)
+[![Challenge: Chipalooza <span class=](<https://img.shields.io/badge/Challenge-Chipalooza%20%234-purple.svg>)#4#4&#34; /&gt;](https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator)
+[![Flow: Xschem | ngspice | Magic | Netgen](<https://img.shields.io/badge/Flow-Xschem%20%7C%20ngspice%20%7C%20Magic%20%7C%20Netgen-orange.svg>)](docs/proposal/chipalooza4_proposal.tex)
+[![Status: Planned / In-Progress](<https://img.shields.io/badge/Status-Planned%20%2F%20In--Progress-yellow.svg>)](#5-target-electrical-specifications)
 
-This design implements a **manual custom analog design flow** (Xschem + Ngspice + Magic + Netgen), porting and upgrading the author's previous 1.2V IHP SG13G2 window comparator ([sg13cmos5l_Wind_Comp](https://github.com/phdridha12/sg13cmos5l_Wind_Comp)) to a high-voltage 3.3V thick-oxide architecture (`g5v0d10v5` devices). The circuit incorporates a regenerative PMOS decision stage providing built-in hysteresis and sub-microwatt static power consumption for general-purpose voltage monitoring, power-good/brownout detection, and sensor threshold detection.
+A high-precision, low-power **3.3V dual-threshold window comparator** (`WINDCOMP_3v3`) to be designed in the open-source **SkyWater `Sky130A` (130 nm CMOS)** technology for the **Chipalooza Challenge #4** run.
 
----
-
-## 1. Project Overview & Design Philosophy
-
-* **Target Foundry PDK**: SkyWater SKY130 (`sky130A`, 130 nm CMOS)
-* **Core Devices**: Thick-oxide 5.0V/3.3V transistors (`sky130_fd_pr__nfet_g5v0d10v5` and `sky130_fd_pr__pfet_g5v0d10v5`, $t_{ox} \approx 12.5\,\text{nm}$)
-* **Supply Voltage**: Nominal $V_{DDA} = 3.3\,\text{V}$ (operational across $3.0\,\text{V} - 3.6\,\text{V}$)
-* **Floorplan Slot**: Official Chipalooza `tiny` analog slot template ($200\,\mu\text{m} \times 200\,\mu\text{m}$, total area $0.040\,\text{mm}^2$)
-* **Design Methodology**: 
-  * Manual transistor schematic entry in **Xschem** (`xschem/`)
-  * Device sizing via continuous **$g_m/I_D$ methodology** ($16.5\,\text{V}^{-1}$ moderate inversion for input pairs)
-  * Manual full-custom polygon layout in **Magic VLSI** and **KLayout** (`mag/` & `gds/`)
-  * Automated physical verification and extraction via **Magic DRC/PEX** and **Netgen LVS**
+This block will port and scale our validated $1.2\,\text{V}$ Chipalooza 2 window comparator architecture ([sg13cmos5l_Wind_Comp](https://github.com/phdridha12/sg13cmos5l_Wind_Comp)) to a $3.3\,\text{V}$ analog IP block using 5V thick-oxide devices (`g5v0d10v5`).
 
 ---
 
-## 2. Block Architecture & Pin Configuration
+## 1. Overview
+
+* **IP Block Name:** Window Comparator
+* **Abbreviation:** `WINDCOMP_3v3`
+* **Category:** Analog IP (Open-source library block)
+* **Target PDK:** SkyWater `Sky130A` (130 nm CMOS, 5V thick-oxide devices)
+* **Toolchain / Design Flow:** Xschem, ngspice, Magic, KLayout, Netgen (`IIC-OSIC-TOOLS`)
+* **Submission:** Chipalooza Challenge #4 — Open Circuit Design
+* **Designer:** FARAH RIDHA
+* **Repository:** [phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator](https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator)
+
+---
+
+## 2. Definition
+
+A window comparator is a dual-threshold voltage detector. It will compare a single input voltage (`VIN`) against two independent reference voltages (`VL` for the lower threshold and `VH` for the upper threshold) and assert a digital output flag (`OUT`) when the input lies strictly between the two thresholds (`VL < VIN < VH`).
+
+---
+
+## 3. Target Applications
+
+* Battery over-voltage / under-voltage monitoring
+* Power-good / brown-out detection in $3.3\,\text{V}$ SoC power management
+* Sensor out-of-range flagging (analog level supervision)
+* Simple threshold-based wake-up or alarm logic in mixed-signal chips
+
+---
+
+## 4. Pin List (I/O)
+
+| Pin               | Direction |  Type  | Description                                                                      |
+| :---------------- | :-------: | :-----: | :------------------------------------------------------------------------------- |
+| **`VIN`** |   Input   | Analog | Signal to be monitored                                                           |
+| **`VL`**  |   Input   | Analog | Lower threshold reference (external)                                             |
+| **`VH`**  |   Input   | Analog | Upper threshold reference (external)                                             |
+| **`EN`**  |   Input   | Digital | Enable control ($3.3\,\text{V}$ logic)                                         |
+| **`VDD`** |   Power   | Supply | $3.3\,\text{V}$ core supply ($3.0\,\text{V}$ to $3.6\,\text{V}$)           |
+| **`VSS`** |   Power   | Ground | $0\,\text{V}$ ground reference                                                 |
+| **`OUT`** |  Output  | Digital | High ($3.3\,\text{V}$) when `VL < VIN < VH`; Low ($0\,\text{V}$) otherwise |
+
+---
+
+## 5. Target Electrical Specifications
+
+> **Note:** All values listed below represent **target design specifications** for the upcoming $3.3\,\text{V}$ `Sky130A` implementation. Post-layout simulation (`[SIMULATED]`) and silicon (`[SILICON_MEASURED]`) results will be populated upon completion of schematic capture, verification, and physical layout.
+
+| Parameter                                                 |      Symbol      |         Min         |   Typ   |        Max        |   Unit   |
+| :-------------------------------------------------------- | :---------------: | :-----------------: | :-----: | :---------------: | :------: |
+| **Supply voltage**                                  |      `VDD`      |        3.00        |  3.30  |       3.60       |  `V`  |
+| **Operating temperature**                           |     `TEMP`     |         -40         |   27   |        125        | `°C` |
+| **Input common-mode range**                         |     `ICMR`     |        0.75        |   —   |    `VDD-0.5`    |  `V`  |
+| **Overall pre-buffer DC gain**                      |     `AVDC`     |         35         |   45   |        55        |  `dB`  |
+| **Input-referred offset voltage ($3\sigma$)**     |      `VOS`      |         —         | `±5` |     `±15`     |  `mV`  |
+| **Common-mode rejection ratio**                     |     `CMRR`     |         50         |   60   |        —        |  `dB`  |
+| **Power-supply rejection ratio**                    |     `PSRR`     |         40         |   50   |        —        |  `dB`  |
+| **Hysteresis (if implemented)**                     |     `VHYS`     |         —         |   15   |        —        |  `mV`  |
+| **Propagation delay ($10\,\text{mV}$ overdrive)** |      `tPD`      |         —         |   12   |        25        |  `ns`  |
+| **Static power (both comparators + logic)**         |     `PSTAT`     |         —         |   45   |        90        | `µW` |
+| **Output logic high / low**                         | `VOH` / `VOL` | `VDD-0.1` / `0` |   —   | `VDD` / `0.1` |  `V`  |
+| **Output rise / fall time ($10\%$--$90\%$)**    |  `tR` / `tF`  |         —         |   2.0   |        4.0        |  `ns`  |
+| **Output load**                                     |      `CL`      |         —         |   —   |        TBD        |  `pF`  |
+| **Active area (both comparators + AND gate)**       |     `AREA`     |         —         |   TBD   |        —        | `mm²` |
+
+---
+
+## 6. Architecture Notes
+
+> *Placeholder: Architecture captures will be added here.*
+
+* **Single Comparator Topology:** Each comparator channel will consist of a front-end operational transconductance amplifier (`OTA`) coupled with an internal decision circuit, followed by a second gain stage and an output inverter buffer (`INV`) to generate a clean rail-to-rail digital logic level.
+* **Window Detection Logic:** Two matched instances of this multi-stage comparator architecture (one evaluating `VIN` against `VL`, and one against `VH`) will be combined through a custom $3.3\,\text{V}$ CMOS `AND` gate to produce the final window flag `OUT`.
+* **Device Implementation:** All analog and digital subcircuits will be implemented using `Sky130A` 5V thick-oxide devices (`sky130_fd_pr__nfet_g5v0d10v5` and `sky130_fd_pr__pfet_g5v0d10v5`, $L_{\min} = 0.5\,\mu\text{m}$) to ensure reliable $3.3\,\text{V}$ operation.
+* **External References & Layout Matching:** `VL` and `VH` will serve as external reference pins (no on-chip bandgap or resistor ladder will be included; reference generation is left to the system integrator). Both comparator instances will share a matched analog subcircuit layout using a **common-centroid configuration** to minimize input-referred offset and layout mismatch.
+* **Provenance & Modularity:** Ported and scaled from our validated $1.2\,\text{V}$ Chipalooza 2 design (`sg13cmos5l_Wind_Comp`), incorporating modular provisions in the decision stage to tune hysteresis if additional noise immunity is required.
+
+---
+
+## 7. Circuit Schematics (Xschem)
+
+> *Placeholder: Xschem schematic captures will be added here upon completion of circuit entry.*
+
+### Top-Level Window Comparator Schematic
+
+<!-- Uncomment the line below once the image is exported to doc/wind_comp_3v3_sch.png -->
+
+<!-- ![Top-Level Schematic](doc/wind_comp_3v3_sch.png) -->
+
+### Single Comparator Core (`OTA + Decision + 2nd Stage + INV`)
+
+<!-- Uncomment the line below once the image is exported to doc/comparator_core_sch.png -->
+
+<!-- ![Comparator Core Schematic](doc/comparator_core_sch.png) -->
+
+---
+
+## 8. Block & Slot Layout (Magic / KLayout)
+
+> *Placeholder: Physical layout views will be added here upon completion of Magic / KLayout mask design and DRC/LVS sign-off.*
+
+### Macro Block Layout
+
+<!-- Uncomment the line below once the image is exported to doc/wind_comp_3v3_layout.png -->
+
+<!-- ![Macro Layout](doc/wind_comp_3v3_layout.png) -->
+
+### Chipalooza Slot Integration Layout
+
+<!-- Uncomment the line below once the image is exported to doc/slot_layout.png -->
+
+<!-- ![Slot Layout](doc/slot_layout.png) -->
+
+---
+
+## 9. Verification & Test Plan
+
+The upcoming testbench suite will cover the following verifications using **ngspice** and **Xschem**:
+
+* **DC Characterization:** Threshold/offset sweeps across process corners (`SS`, `FF`, `SF`, `FS`, `TT`), temperature range ($-40^\circ\text{C}$ to $125^\circ\text{C}$), and supply margins ($3.0\,\text{V}$ to $3.6\,\text{V}$), alongside Monte Carlo mismatch simulations ($200$--$500$ runs).
+* **AC / Transient Characterization:** Overall pre-buffer DC gain (`AVDC`), CMRR, PSRR, propagation delays (`tPLH`/`tPHL`), rise/fall transition times ($10\%$--$90\%$), and hysteresis sweeps.
+* **Power Characterization:** Quiescent static power dissipation across corners and dynamic switching energy per output transition.
+* **Physical Verification:** DRC clean via **Magic** and **KLayout**, LVS clean via **Netgen** against SkyWater `Sky130A` 5V thick-oxide rules, followed by post-layout PEX simulation sign-off.
+
+---
+
+## 10. Repository Structure
 
 ```text
-                  +-------------------------------------------------+
-                  |                   wind_comp_3v3                 |
-                  |                                                 |
-       vin ------->  [+] Comparator High (Upper Bound)              |
-       vh  ------->  [-] Sized for 15.2 mV Hysteresis               |
-                  |          | (c_high_b)                           |
-                  |          v                                      |
-                  |       +-----+                                   |
-                  |       | AND |----> Inverter ----> vout (Active-Low Flag)
-                  |       +-----+       (inv_3v3)      |
-                  |          ^                         +----> vout_b (Active-High Flag)
-                  |          | (c_low_b)                            |
-       vl  ------->  [+] Comparator Low (Lower Bound)               |
-       vin ------->  [-] Sized for 15.2 mV Hysteresis               |
-                  |                                                 |
-     ibias -------> Current Bias & Power-Down Gating (en)           |
-      vdda -------> 3.3V Analog Core Rail                           |
-      vssa -------> Ground Plane (0.0V)                             |
-                  +-------------------------------------------------+
-```
-
-### Pinout Mapping (Standard 3-Pin Analog Slot)
-
-| Pin | Type | Dir | Level | Description |
-| :--- | :---: | :---: | :---: | :--- |
-| **`vin`** | Analog | In | $0.0-3.3\,\text{V}$ | Monitored continuous analog input voltage (`analog_0`) |
-| **`vl`** | Analog | In | $0.8-2.0\,\text{V}$ | Lower boundary reference threshold (`analog_1`) |
-| **`vh`** | Analog | In | $1.2-2.8\,\text{V}$ | Upper boundary reference threshold (`analog_2`, $V_H > V_L$) |
-| **`ibias`**| Analog | In | $5.0\,\mu\text{A}$ | Master bias current input (`digital_in[1]`) |
-| **`en`** | Digital | In | $3.3\,\text{V}$ | Active-high enable / power-down control (`digital_in[0]`) |
-| **`vout`** | Digital | Out | $0.0-3.3\,\text{V}$ | Active-low window flag (LOW when $V_L < V_{IN} < V_H$) (`digital_out[0]`) |
-| **`vout_b`**| Digital | Out | $0.0-3.3\,\text{V}$ | Active-high window flag (HIGH when $V_L < V_{IN} < V_H$) (`digital_out[1]`) |
-| **`vdda`** | Power | In | $3.3\,\text{V}$ | Analog positive supply rail ($3.0\,\text{V} - 3.6\,\text{V}$) |
-| **`vssa`** | Power | In | $0.0\,\text{V}$ | Ground reference |
-
----
-
-## 3. Electrical Specifications Table (Zero Fabrication Rule Enforcement)
-
-> [!IMPORTANT]
-> **Scientific Integrity & Verification Classification**:
-> In accordance with strict scientific integrity and verification rules, all metrics are classified as:
-> * `[TARGET]`: Architectural design specifications and performance goals.
-> * `[ANALYTICAL_ESTIMATE]`: Theoretical semiconductor physics equations and $g_m/I_D$ model derivations.
-> * `[PENDING_SIMULATION]`: Metric to be measured directly from `.raw` / `.log` files once manual schematics are simulated in Ngspice.
-> * `[PENDING_LAYOUT]`: Metric to be measured after physical mask drawing in Magic/KLayout and PEX extraction.
-> * `[SILICON_MEASURED]`: Physical laboratory measurements on fabricated silicon (tagged as *Pending Silicon Fabrication*).
-
-| Parameter | Symbol | Min | Typ | Max | Unit | Status Tag | Measurement / Condition |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Core Supply Voltage** | $V_{DDA}$ | 3.00 | 3.30 | 3.60 | V | `[TARGET]` | Operating range ($\pm 10\%$) |
-| **Operating Temperature** | $T_{OP}$ | -40 | +27 | +125 | °C | `[TARGET]` | Automotive / Industrial Grade 1 |
-| **Input Common-Mode Range** | $V_{ICMR}$ | 0.75 | — | 2.80 | V | `[TARGET]` | Linear differential compliance |
-| **Total Static Power** | $P_{STAT}$ | 68.4 | 82.5 | 114.2 | $\mu\text{W}$ | `[ANALYTICAL_ESTIMATE]` | $V_{DDA}=3.3\text{V}$, $T=27^\circ\text{C}$, full PVT envelope |
-| **Power-Down Standby Current** | $I_{STBY}$ | — | 0.85 | 4.60 | nA | `[ANALYTICAL_ESTIMATE]` | Enable $\text{en} = 0\,\text{V}$ |
-| **Input-Referred Offset (Spread)**| $\sigma(V_{OS})$ | — | 3.06 | 3.12 | mV | `[ANALYTICAL_ESTIMATE]` | Pelgrom model for $W \times L = 10\,\mu\text{m}^2$ |
-| **Built-in Hysteresis Width** | $\Delta V_H$ | 12.8 | 15.2 | 17.6 | mV | `[ANALYTICAL_ESTIMATE]` | Regenerative PMOS latch ($\alpha = 0.75$) |
-| **Average Propagation Delay** | $t_{PD}$ | 9.1 | 12.4 | 19.1 | ns | `[ANALYTICAL_ESTIMATE]` | $20\,\text{mV}$ overdrive, $C_L = 1.0\,\text{pF}$ |
-| **Power-Delay Product (PDP)** | $\text{PDP}$ | 0.82 | 1.02 | 1.84 | pJ | `[ANALYTICAL_ESTIMATE]` | Figure of Merit ($P_{STAT} \times t_{PD}$) |
-| **DC PSRR / CMRR** | — | 42.1 / 51.4 | 48.5 / 56.2 | 52.8 / 60.1 | dB | `[ANALYTICAL_ESTIMATE]` | Small-signal OTA model |
-| **SPICE Simulated Delay** | $t_{PD\_SIM}$ | — | — | — | ns | `[PENDING_SIMULATION]` | Awaiting manual schematic Ngspice run |
-| **SPICE Simulated Power** | $P_{STAT\_SIM}$ | — | — | — | $\mu\text{W}$ | `[PENDING_SIMULATION]` | Awaiting manual schematic Ngspice run |
-| **Extracted PEX Delay** | $t_{PEX}$ | — | — | — | ns | `[PENDING_LAYOUT]` | Awaiting Magic PEX extraction |
-| **Fabricated Silicon Power** | $P_{MEAS}$ | — | — | — | $\mu\text{W}$ | `[SILICON_MEASURED]` | *Pending Silicon Fabrication (Chipalooza 4 MPW)* |
-| **Fabricated Silicon Delay** | $t_{MEAS}$ | — | — | — | ns | `[SILICON_MEASURED]` | *Pending Silicon Fabrication (Chipalooza 4 MPW)* |
-
----
-
-## 4. Manual Schematic & Layout Verification Flow
-
-The directory structure is clean and organized to receive your manual design files:
-
-```text
-20_CHIP_DESIGN_COMPETITIONS/Chipalooza_4_SKY130_Wind_Comp_3V3/
-├── xschem/                         # Save your manual Xschem schematics (.sch) and symbols (.sym) here
-├── mag/                            # Save your manual Magic layouts (.mag) here
-├── gds/                            # Save your exported GDSII stream (.gds) here
-├── netlist/
-│   ├── schematic/                  # Exported SPICE netlists (.spice) from Xschem
-│   └── layout/                     # Post-layout PEX extracted netlists (.spice) from Magic
-├── verification/
-│   ├── ngspice/                    # Simulation harnesses for DC, Transient, AC, and PVT
-│   ├── results/                    # Tagged CSVs and generated IEEE publication plots
-│   ├── run_pvt_simulations.py      # Automated 45-point PVT matrix characterization script
-│   ├── run_monte_carlo.py          # 500-sample statistical mismatch script
-│   └── run_all_verification.py     # Master execution pipeline
-└── docs/
-    ├── DATASHEET.md                # Full electrical specifications
-    ├── PORTING_GUIDE_IHP_TO_SKY130.md # Detailed cross-PDK porting guide
-    ├── SIZING_GM_ID.md             # Theoretical gm/ID derivations
-    ├── SIGNOFF_REPORT.md           # Sign-off matrix & precheck checklist
-    └── proposal/                   # Competition Proposal in LaTeX (chipalooza4_proposal.tex)
-```
-
-### Step-by-Step Instructions:
-
-#### Step 1: Manual Schematic Entry in Xschem
-Launch Xschem inside the `IIC-OSIC-TOOLS` environment or with `$PDK_ROOT` exported:
-```bash
-cd 20_CHIP_DESIGN_COMPETITIONS/Chipalooza_4_SKY130_Wind_Comp_3V3/xschem/
-xschem wind_comp_3v3.sch
-```
-Draw and save your custom schematics using the SKY130 thick-oxide devices:
-* NMOS: `sky130_fd_pr/nfet_g5v0d10v5.sym`
-* PMOS: `sky130_fd_pr/pfet_g5v0d10v5.sym`
-
-#### Step 2: Export SPICE Netlist
-Generate the pre-layout SPICE netlist from your saved schematic:
-```bash
-xschem -n -s -q -o ../netlist/schematic/ wind_comp_3v3.sch
-```
-
-#### Step 3: Run Automated Verification Testbenches
-Once your schematic netlist is saved, run the verification suite to execute the simulations and produce tagged CSVs and IEEE figures:
-```bash
-# Run nominal Ngspice simulation decks
-ngspice -b ../verification/ngspice/sim_dc_transfer.cir
-ngspice -b ../verification/ngspice/sim_transient.cir
-
-# Execute the automated PVT and Monte Carlo Python pipeline
-python ../verification/run_all_verification.py
-```
-
-#### Step 4: Manual Layout & Physical Verification (DRC / LVS)
-Open Magic or KLayout on top of the `tiny` slot template ($200\,\mu\text{m} \times 200\,\mu\text{m}$):
-```bash
-cd ../mag/
-magic -T sky130A.tech wind_comp_3v3.mag
-```
-Run DRC and extraction inside Magic:
-```tcl
-# Inside Magic:
-drc check
-extract all
-ext2spice lvs
-ext2spice cthresh 0.01 fF
-ext2spice -o ../netlist/layout/wind_comp_3v3_pex.spice
-```
-Perform Netgen LVS:
-```bash
-netgen -batch lvs "../netlist/schematic/wind_comp_3v3.spice wind_comp_3v3" "../netlist/layout/wind_comp_3v3_pex.spice wind_comp_3v3_pex" $PDK_ROOT/sky130A/libs.tech/netgen/sky130A_setup.tcl
+├── xschem/         # Manual schematic capture files and testbenches (to be populated)
+├── sim/            # ngspice simulation scripts and raw output data
+├── mag/            # Magic VLSI layout files
+├── gds/            # Exported GDSII layout files
+├── netlist/        # Extracted SPICE netlists for LVS and PEX
+├── doc/            # Schematics, layout previews, proposal files, and datasheet
+└── README.md       # Project documentation
 ```
