@@ -1,48 +1,58 @@
-# Chipalooza 4 Submission Manifest
-# Target PDK: SkyWater SKY130 (sky130A)
-# Block: 3.3V Dual-Threshold Window Comparator Macro (wind_comp_3v3)
+# SPDX-FileCopyrightText: 2026 Ridha FARAH (based on Chipalooza Analog Project Template by Tim Edwards and Simon Dorrer)
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+#
+# This is the configuration file for your submission.
+# Please edit the fields below to match your project.
 
-project-name: "SKY130 3.3V Window Comparator"
+project-name: Window Comparator (3.3V)
+
+# Must be a unique name and must match TOP in the Makefile, the file names in
+# layout/, schematic/xschem/ and testbenches/xschem/, and the top cell inside
+# the GDS.
 top-cell: "wind_comp_3v3"
 
 team-members:
-  - "Ridha FARAH"
+- Ridha FARAH
 
-affiliation: "University of Blida 1 / CDTA Algiers"
-slot-size: "tiny"
+# small (500um x 200um), tiny (200um x 200um) or large (500um x 415um).
+# Must match the floorplan template this layout was started from.
+slot-size: tiny
+
+# Number of analog pins actually used, 0-3 (analog_0: vin, analog_1: vl, analog_2: vh).
 analog-pins: 3
 
-pins:
-  analog_0: "vin (Monitored Analog Input)"
-  analog_1: "vl (Lower Threshold Reference)"
-  analog_2: "vh (Upper Threshold Reference)"
-  digital_in:
-    - "en (Power-down / Active-High Enable)"
-    - "ibias (Current Bias Injection Pin)"
-  digital_out:
-    - "vout (Window Indicator Flag: LOW when vl < vin < vh, HIGH otherwise)"
-    - "vout_b (Complementary Window Indicator Flag)"
-  power:
-    vdda: "3.3V Analog Core Supply"
-    vssa: "0.0V Ground Reference"
+short-description: 3.3V thick-oxide dual-threshold window comparator (WINDCOMP_3v3) in SkyWater sky130A.
 
-short-description: "High-voltage 3.3V dual-threshold window comparator utilizing thick-oxide SkyWater SKY130 FETs with regenerative hysteresis and sub-microwatt power consumption."
-
+# Documentation about the project, architecture, verification flow, and testing.
 long-description: |
-  A self-contained, tapeout-ready 3.3V dual-threshold window comparator (wind_comp_3v3)
-  designed in SkyWater 130 nm CMOS (sky130A) for the Chipalooza 4 challenge.
-  This block upgrades the author's previous 1.2V IHP SG13G2 architecture to a 3.3V
-  thick-oxide implementation (sky130_fd_pr__nfet_g5v0d10v5 and sky130_fd_pr__pfet_g5v0d10v5).
+  A high-precision, low-power 3.3V dual-threshold window comparator macro
+  (WINDCOMP_3v3 / wind_comp_3v3) designed in the SkyWater sky130A Open-PDK
+  using 5V thick-oxide devices (sky130_fd_pr__nfet_g5v0d10v5 and
+  sky130_fd_pr__pfet_g5v0d10v5, Lmin = 0.5 um).
 
-  Key Architectural Features:
-  1. Input Stage: Symmetrical differential pair sized for low 1/f noise and < 3.5 mV offset mismatch.
-  2. Decision Stage: Regenerative cross-coupled PMOS load imparting controlled 15 mV hysteresis
-     to eliminate chattering under noisy sensor lines.
-  3. Output Stage: Rail-to-rail differential-to-single-ended converter and tapered inverter buffer.
-  4. Decision Logic: High-voltage static CMOS AND2 combiner generating active-low in-window indication.
-  5. Power Dissipation: Nominal static consumption of 82.5 uW at 3.3V with complete power-down capability (< 5 nA).
+  Ported and scaled from our validated 1.2V Chipalooza 2 window comparator
+  architecture (sg13cmos5l_Wind_Comp), the macro compares a single continuous
+  analog input (VIN) against two independent external thresholds (VL and VH)
+  and asserts a rail-to-rail 3.3V digital output flag (OUT = HIGH) when
+  VL < VIN < VH.
 
-gds-path: "gds/wind_comp_3v3.gds"
-lef-path: "gds/wind_comp_3v3.lef"
-netlist-path: "netlist/schematic/wind_comp_3v3.spice"
-pex-path: "netlist/layout/wind_comp_3v3_pex.spice"
+  The top level is drawn manually in Xschem and Magic / KLayout on top of the
+  `tiny` floorplan template (200 um x 200 um) with matched common-centroid
+  input differential stages.
+
+  The macro follows the full open-source analog verification flow:
+
+  * Xschem schematics and interactive 27-suite testbenches, simulated with ngspice
+  * KLayout and Magic DRC (sky130A 3.3V / 5V thick-oxide rules)
+  * KLayout and Magic + Netgen LVS
+  * Magic / KPEX parasitic extraction, followed by 27-suite post-layout PEX verification
+
+  Testing: apply external references VL and VH (within 0.75 V to VDD - 0.5 V)
+  on analog_1 and analog_2, drive VIN on analog_0, assert EN = 3.3 V, and
+  observe the window indicator flag on OUT. Reproduce verification inside the
+  IIC-OSIC-TOOLS container. No additional external hardware is required.
+
+# Submission artifact paths verified during Chipalooza precheck.
+gds-path: final/gds/*.gds
+lef-path: final/lef/*.lef
+header-path: final/vh/*.vh

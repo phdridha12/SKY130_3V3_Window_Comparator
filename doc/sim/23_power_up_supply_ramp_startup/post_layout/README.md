@@ -1,0 +1,127 @@
+# 23_power_up_supply_ramp_startup
+
+**Power-Up / Supply-Ramp Startup Transient**
+
+| Field | Value |
+| :--- | :--- |
+| **Project** | `WINDCOMP_3v3_Verification_Suite` |
+| **Target Block** | `wind_comp_3v3` (TOP) |
+| **Verification Stage** | Post-Layout PEX (`wind_comp_3v3_pex_tb`) |
+| **Suite** | General |
+| **PDK Corner / Conditions** | `sky130A` · `tt` |
+| **Hardcopy Target** | `../plots/@name\\.svg` |
+| **Data Export** | `write` |
+| **Overall Status** | `PENDING` |
+
+## 1. Measured Results Metrics
+
+> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+
+| Parameter | Target Spec | Measured Value | Unit | Status |
+| :--- | :--- | :--- | :-: | :-: |
+| `t_startup` | Clean monotonic rise | TBD | ns | PENDING |
+
+## 2. Engineering Notes
+
+*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+
+## 3. Principal Code (`principal.spice`)
+
+```spice
+* Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
+.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vh={vcm+vrise} vl={vcm-vrise}
+.param ibias=2u en=3.3 cload=0.1p rload=1G
+.param fin=10k vamp=1.65 tnom=27
+.param ac_vdd=0 ac_vss=0
+.temp {tnom}
+.option method=gear
+.option savecurrents
+.option filetype=ascii
+.option color0=white
+.option color1=black
+.option hcopydevtype=svg
+Vdd vdd 0 dc {vdd} ac {ac_vdd}
+Vvh vh 0 dc {vh}
+Cload vout 0 {cload}
+Rload vout vss {rload}
+Vvl vl 0 dc {vl}
+Ibias vdd ibias dc {ibias}
+Vss vss 0 dc {vss} ac {ac_vss}
+Ven en 0 dc {en}
+```
+
+## 4. Active Code (`active.spice`)
+
+```spice
+Vin vin 0 dc {vcm}
+.control
+save all
+alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+tran 5n 5u
+meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
+print t_startup
+write @name\\.raw v(vdd) v(vout)
+plot v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
+set hcopydevtype=svg
+hardcopy ../plots/@name\\.svg v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
+.endc
+```
+
+## 5. Xschem `code_shown.sym` Snippets (`xschem_code_shown.txt`)
+
+```text
+C {devices/code_shown.sym} -220 -160 0 0 {name=PRINCIPAL_BLOCK
+only_toplevel=true
+format="tcleval( @value )"
+value="
+* Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
+.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vh={vcm+vrise} vl={vcm-vrise}
+.param ibias=2u en=3.3 cload=0.1p rload=1G
+.param fin=10k vamp=1.65 tnom=27
+.param ac_vdd=0 ac_vss=0
+.temp {tnom}
+.option method=gear
+.option savecurrents
+.option filetype=ascii
+.option color0=white
+.option color1=black
+.option hcopydevtype=svg
+Vdd vdd 0 dc {vdd} ac {ac_vdd}
+Vvh vh 0 dc {vh}
+Cload vout 0 {cload}
+Rload vout vss {rload}
+Vvl vl 0 dc {vl}
+Ibias vdd ibias dc {ibias}
+Vss vss 0 dc {vss} ac {ac_vss}
+Ven en 0 dc {en}
+"
+place=header}
+C {devices/code_shown.sym} -220 80 0 0 {name=23_power_up_supply_ramp_startup
+only_toplevel=true
+format="tcleval( @value )"
+value="
+Vin vin 0 dc {vcm}
+.control
+save all
+alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+tran 5n 5u
+meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
+print t_startup
+write @name\\.raw v(vdd) v(vout)
+plot v(vdd) v(vout) title \"23_power_up_supply_ramp_startup\"
+set hcopydevtype=svg
+hardcopy ../plots/@name\\.svg v(vdd) v(vout) title \"23_power_up_supply_ramp_startup\"
+.endc
+"
+place=end}
+```
+
+## 6. Result Figures
+
+*Pending simulation. Export SVG waveforms to `figures/23_power_up_supply_ramp_startup.svg` and raw outputs to `raw/`.*

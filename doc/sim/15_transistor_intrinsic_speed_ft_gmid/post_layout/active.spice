@@ -1,0 +1,25 @@
+* NOTE: Update @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5 to match your PEX extracted device path.
+Vin vin 0 dc {vl}
+.control
+save all @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+op
+let gm_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gds_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+let gmid_m1 = gm_m1 / id_m1
+let ft_m1 = gm_m1 / (2 * pi * cgg_m1)
+let av0_m1 = gm_m1 / gds_m1
+set p_op = $curplot
+dc Vin 0.75 2.80 20m
+let gm_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gmid_sw = gm_sw / id_sw
+let ft_sw = gm_sw / (2 * pi * cgg_sw)
+print {$p_op}.gm_m1 {$p_op}.id_m1 {$p_op}.gmid_m1 {$p_op}.ft_m1 {$p_op}.av0_m1
+write @name\\.raw v(vin) ft_sw gmid_sw
+plot ft_sw title "15_transistor_intrinsic_speed_ft_gmid"
+set hcopydevtype=svg
+hardcopy ../plots/@name\\.svg ft_sw title "15_transistor_intrinsic_speed_ft_gmid"
+.endc

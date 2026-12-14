@@ -1,0 +1,13 @@
+Vin vin 0 dc {vcm}
+.control
+save all
+alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+tran 5n 5u
+meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
+print t_startup
+write @name\\.raw v(vdd) v(vout)
+plot v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
+set hcopydevtype=svg
+hardcopy ../plots/@name\\.svg v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
+.endc

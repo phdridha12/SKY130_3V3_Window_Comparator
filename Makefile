@@ -1,66 +1,381 @@
-# ==============================================================================
-# Makefile: Chipalooza 4 - SkyWater SKY130 3.3V Window Comparator (wind_comp_3v3)
-# Author: Ridha FARAH (PhD Candidate)
-# Target PDK: SkyWater SKY130A (3.3V Thick-Oxide Devices)
-# ==============================================================================
+# SPDX-FileCopyrightText: 2026 Ridha FARAH (adapted from Chipalooza Analog Project Makefile by Tim Edwards and Simon Dorrer)
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
 
-PROJECT_NAME := wind_comp_3v3
-PDK := sky130A
-PDK_ROOT ?= /usr/share/pdk
+MAKEFILE_DIR := $(shell dirname $(realpath $(firstword $(MAKEFILE_LIST))))
 
-PYTHON ?= python
+# PDK and Top-Level Cell Variables
+PDK ?= sky130A
+TOP = wind_comp_3v3
 
-.PHONY: all help sim pvt mc plots drc lvs pex clean
+.DEFAULT_GOAL := help
 
-help:
-	@echo "========================================================================"
-	@echo " Chipalooza 4: 3.3V Window Comparator (wind_comp_3v3) Build Flow"
-	@echo " Target: SkyWater SKY130A (Thick-Oxide 3.3V / 5.0V Devices)"
-	@echo "========================================================================"
-	@echo " make all       : Run complete automated verification and plot generation"
-	@echo " make sim       : Run nominal Ngspice schematic testbenches"
-	@echo " make pvt       : Run PVT corner sweep (-40C to 125C, 3.0V to 3.6V, 5 corners)"
-	@echo " make mc        : Run 500-run Monte Carlo mismatch analysis"
-	@echo " make plots     : Generate IEEE publication-ready figures in verification/results/"
-	@echo " make drc       : Run KLayout and Magic DRC rule checks"
-	@echo " make lvs       : Run Netgen LVS comparison (schematic vs layout)"
-	@echo " make clean     : Clean up simulation logs, raw files, and temp artifacts"
-	@echo "========================================================================"
+# Cell name for verification targets (default: top-level cell)
+# Override with: make <target> CELL=<cellname>
+CELL ?= $(TOP)
 
-all: pvt mc plots
+# PEX mode (1 = C-decoupled, 2 = C-coupled, 3 = full-RC)
+# Override with: make <target> EXT_MODE=<1|2|3>
+EXT_MODE ?= 3
 
-sim:
-	@echo "--> Running nominal Ngspice simulations..."
-	$(PYTHON) verification/run_all_verification.py --mode nominal
+# full-RC extresist threshold in mOhm (sak-pex.sh -t, only used in EXT_MODE=3; default: 10000 = 10 Ohm)
+# Override with: make <target> THRESHOLD=<mOhm>
+THRESHOLD ?= 10000
 
-pvt:
-	@echo "--> Executing full PVT corner matrix (tt, ff, ss, sf, fs | -40C to 125C | 3.0V-3.6V)..."
-	$(PYTHON) verification/run_pvt_simulations.py
+# full-RC extresist minres in mOhm (sak-pex.sh -r, only used in EXT_MODE=3; default: 1000 = 1 Ohm)
+# Override with: make <target> MINRES=<mOhm>
+MINRES ?= 1000
 
-mc:
-	@echo "--> Executing 500-point Monte Carlo mismatch simulations..."
-	$(PYTHON) verification/run_monte_carlo.py --samples 500
+# full-RC extresist mindelay in ps (sak-pex.sh -y, only used in EXT_MODE=3; default: 1; 0 = gate by resistance)
+# Override with: make <target> MINDELAY=<ps>
+MINDELAY ?= 1
 
-plots:
-	@echo "--> Generating IEEE publication-ready figures..."
-	$(PYTHON) verification/run_all_verification.py --mode plots
+# KLayout DRC level: precheck, macro, or regular (sak-drc.sh -l, only used by klayout-drc; default: macro)
+# Override with: make <target> DRC_LEVEL=<precheck|macro|regular>
+DRC_LEVEL ?= macro
 
-drc:
-	@echo "--> Executing SkyWater SKY130 DRC checks..."
-	@if [ -f gds/klayout_drc_run.py ]; then \
-		$(PYTHON) gds/klayout_drc_run.py; \
+# Floating-point precision (significant digits) for Xschem's ev function
+# Override with: make <target> EV_PRECISION=<digits>
+EV_PRECISION ?= 5
+
+# Preferred GDS extension: use .gds when available for the CELL, otherwise .klay.gds
+_GDS_EXT = $(if $(wildcard $(LAY_DIR)/$(CELL).gds),gds,klay.gds)
+
+# Extra options for the sak-open.py file browser (e.g. --all to include build outputs)
+OPEN_ARGS ?=
+
+# Folder structure (mirrors sg13cmos5l_Wind_Comp / Chipalooza convention)
+XSCHEM_SCH_DIR  := schematic/xschem
+XSCHEM_TOP_DIR  := schematic/xschem/wind_comp
+XSCHEM_TB_DIR   := testbenches/xschem
+LAY_DIR         := layout
+PEX_DIR         := pex
+SIM_PLOT_DIR    := testbenches/xschem/plots
+GDS_DIR         := final/gds
+LEF_DIR         := final/lef
+LIB_DIR         := final/lib
+VH_DIR          := final/vh
+RENDER_IMG_DIR  := render/img
+NET_SCH_DIR     := netlist/schematic
+NET_LAY_DIR     := netlist/layout
+NET_PEX_DIR     := pex
+LVS_RPT_DIR     := verification/lvs
+DRC_RPT_DIR     := verification/drc
+
+
+# Help Target
+help: ## Show this help message
+	@echo 'Usage: make <target> [CELL=<cellname>] [EXT_MODE=<1|2|3>] [THRESHOLD=<mOhm>] [MINRES=<mOhm>] [MINDELAY=<ps>] [DRC_LEVEL=<precheck|macro|regular>] [EV_PRECISION=<digits>] [TB=<testbenchname>] [OPEN_ARGS=<options>]'
+	@echo ''
+	@echo 'Available targets:'
+	@grep -E '^[a-zA-Z0-9_.-]+:.*## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-22s %s\n", $$1, $$2}'
+	@echo ''
+	@echo 'PDK defaults to $(PDK). CELL defaults to $(TOP). Override to verify subcells.'
+	@echo 'EXT_MODE defaults to 3 (full-RC). 1=C-decoupled, 2=C-coupled.'
+	@echo 'THRESHOLD/MINRES/MINDELAY are full-RC (EXT_MODE=3) extresist settings for magic-pex.'
+	@echo 'DRC_LEVEL defaults to macro. Sets the KLayout DRC level for klayout-drc (precheck|macro|regular).'
+	@echo 'TB selects the Xschem testbench for sim-xschem (default: $(TOP)_tb).'
+.PHONY: help
+# ================================================================================================
+
+
+# Open Target
+open: ## Open the design files of this folder in the sak-open.py file browser (needs VNC/X11 desktop)
+	sak-open.py $(OPEN_ARGS) .
+.PHONY: open
+# ================================================================================================
+
+
+# Simulation Targets
+TB ?= $(CELL)_tb
+
+sim-xschem: ## Run TB simulation with Xschem in batch mode (usage: make sim-xschem [TB=<testbenchname>])
+	mkdir -p $(XSCHEM_TB_DIR)/pre_layout/simulations
+	mkdir -p $(XSCHEM_TB_DIR)/pre_layout/plots
+	cd $(XSCHEM_TOP_DIR) && xschem -r -x -q --rcfile ../xschemrc --command ' \
+		xschem set netlist_type spice; \
+		set netlist_dir $(abspath $(XSCHEM_TB_DIR)/pre_layout/simulations); \
+		xschem save; \
+		write_data [save_params] $(abspath $(XSCHEM_TB_DIR)/pre_layout/simulations)/$(TB).save; \
+		xschem netlist \
+	' $(TB).sch
+	cd $(XSCHEM_TB_DIR)/pre_layout/simulations && ngspice -b $(TB).spice
+.PHONY: sim-xschem
+
+sim-parallel: ## Run parallel PVT / Monte Carlo sweep via testbenches/ngspice_parallel_mc.py (usage: make sim-parallel [TB=<testbenchname>])
+	cd $(XSCHEM_TB_DIR)/pre_layout && python3 ../../ngspice_parallel_mc.py simulations/$(TB).spice
+.PHONY: sim-parallel
+
+sim-all: ## Simulate the top-level pre-layout testbench
+	$(MAKE) sim-xschem TB=$(TOP)_tb
+.PHONY: sim-all
+# ================================================================================================
+
+
+# Build Targets
+build-top: ## Build TOP cell deliverables (LEF, LIB, Verilog stub, copy GDS, and render images)
+	$(MAKE) lef
+	$(MAKE) lib
+	$(MAKE) verilog
+	$(MAKE) copy-gds
+	$(MAKE) render-gds
+.PHONY: build-top
+# ================================================================================================
+
+
+# LEF Target
+lef: ## Export LEF from the TOP cell layout using Magic (sky130A)
+	rm -rf $(LEF_DIR)
+	mkdir -p $(LEF_DIR)
+	printf '%s\n' \
+		'gds read $(LAY_DIR)/$(TOP).$(_GDS_EXT)' \
+		'load $(TOP)' \
+		'lef write $(LEF_DIR)/$(TOP).lef -hide -pinonly 2um' | \
+		magic -dnull -noconsole \
+		-rcfile $(PDK_ROOT)/$(PDK)/libs.tech/magic/sky130A.magicrc
+.PHONY: lef
+# ================================================================================================
+
+
+# LIB Target
+lib: ## Generate a Liberty timing library stub for the TOP cell
+	rm -rf $(LIB_DIR)
+	mkdir -p $(LIB_DIR)
+	@printf 'library ($(TOP)) {\n  input_threshold_pct_fall: 50.0;\n  input_threshold_pct_rise: 50.0;\n  output_threshold_pct_fall: 50.0;\n  output_threshold_pct_rise: 50.0;\n  slew_lower_threshold_pct_fall: 20.0;\n  slew_lower_threshold_pct_rise: 20.0;\n  slew_upper_threshold_pct_fall: 80.0;\n  slew_upper_threshold_pct_rise: 80.0;\n  \n  cell ($(TOP)) {\n  }\n}\n' > $(LIB_DIR)/$(TOP).lib
+.PHONY: lib
+# ================================================================================================
+
+
+# Verilog Target
+verilog: ## Generate a Verilog stub of the TOP cell from Magic or KLayout PEX netlist pins
+	rm -rf $(VH_DIR)
+	mkdir -p $(VH_DIR)
+	@pex_netlist=""; \
+	for f in \
+		$(NET_PEX_DIR)/$(TOP)_pex.spice \
+		$(NET_PEX_DIR)/$(TOP)_magic_pex_1.spice \
+		$(NET_PEX_DIR)/$(TOP)_magic_pex_2.spice \
+		$(NET_PEX_DIR)/$(TOP)_magic_pex_3.spice \
+		$(NET_PEX_DIR)/$(TOP)_klayout_pex_1.spice \
+		$(NET_PEX_DIR)/$(TOP)_klayout_pex_2.spice \
+		$(NET_PEX_DIR)/$(TOP)_klayout_pex_3.spice; do \
+		if [ -f "$$f" ]; then \
+			pex_netlist="$$f"; \
+			break; \
+		fi; \
+	done; \
+	if [ -z "$$pex_netlist" ]; then \
+		echo "ERROR: No PEX netlist found for $(TOP) in $(NET_PEX_DIR)/."; \
+		echo "Run 'make magic-pex' or 'make klayout-pex' first."; \
+		exit 1; \
+	fi; \
+	echo "Reading pins from $$pex_netlist..."; \
+	pex_pins=$$(awk '/^\.subckt $(TOP)(_pex)?/{sub(/^\.subckt [^ ]+ /,"");p=$$0;next} p&&/^[+]/{sub(/^[+] */,"");p=p" "$$0;next} p{exit} END{print p}' "$$pex_netlist"); \
+	power_pins=$$(echo "$$pex_pins" | tr ' ' '\n' | grep -E '^(VDD|VSS|VDDA|VSSA|VPWR|VDPWR|VAPWR|VGND|VNB|VPB|vdd|vss|vdda|vssa)$$' | sort -u | tr '\n' ' '); \
+	signal_pins=$$(echo "$$pex_pins" | tr ' ' '\n' | grep -vE '^(VDD|VSS|VDDA|VSSA|VPWR|VDPWR|VAPWR|VGND|VNB|VPB|vdd|vss|vdda|vssa)$$' | grep -v '^$$' | sort | tr '\n' ' '); \
+	{ \
+		echo 'module $(TOP) ('; \
+		if [ -n "$$(echo $$power_pins | xargs)" ]; then \
+			echo '`ifdef USE_POWER_PINS'; \
+			for p in $$power_pins; do echo "    inout $$p,"; done; \
+			echo '`endif'; \
+		fi; \
+		echo "$$signal_pins" | tr ' ' '\n' | grep -v '^$$' | awk ' \
+			{ name=$$0; idx=-1; base=name; \
+			  if (name ~ /\[[0-9]+\]$$/) { p=index(name,"["); base=substr(name,1,p-1); idx=substr(name,p+1,length(name)-p-1)+0; } \
+			  if (!(base in lo)) { order[++n]=base; lo[base]=idx; hi[base]=idx; } \
+			  if (idx>=0) { if (lo[base]<0 || idx<lo[base]) lo[base]=idx; if (idx>hi[base]) hi[base]=idx; } } \
+			END { for (i=1;i<=n;i++) { b=order[i]; \
+			  t="inout"; if (b ~ /^di_/) t="input"; else if (b ~ /^do_/) t="output"; \
+			  if (lo[b]<0) line="    " t " " b; else line="    " t " [" hi[b] ":" lo[b] "] " b; \
+			  printf "%s%s\n", line, (i<n ? "," : ""); } } \
+		'; \
+		echo ');'; \
+		echo 'endmodule'; \
+	} > $(VH_DIR)/$(TOP).vh
+.PHONY: verilog
+# ================================================================================================
+
+
+# Copy Target
+copy-gds: ## Copy the TOP cell GDS from layout/ to final/gds/
+	rm -rf $(GDS_DIR)
+	mkdir -p $(GDS_DIR)
+	cp $(LAY_DIR)/$(TOP).$(_GDS_EXT) $(GDS_DIR)/$(TOP).gds
+.PHONY: copy-gds
+# ================================================================================================
+
+
+# Render Target
+render-gds: ## Render images from the final GDS using sak-render.py (sky130A)
+	rm -rf $(RENDER_IMG_DIR)/
+	mkdir -p $(RENDER_IMG_DIR)/
+	sak-render.py -t $(PDK) -w 2048 -s 4 -o $(RENDER_IMG_DIR)/$(TOP) $(LAY_DIR)/$(TOP).$(_GDS_EXT)
+.PHONY: render-gds
+# ================================================================================================
+
+
+# DRC Targets
+klayout-drc: ## Run KLayout DRC of the CELL cell (usage: make klayout-drc [CELL=<cellname>] [DRC_LEVEL=<precheck|macro|regular>])
+	mkdir -p $(DRC_RPT_DIR)
+	sak-drc.sh -d -k -l $(DRC_LEVEL) -w $(DRC_RPT_DIR) $(LAY_DIR)/$(CELL).$(_GDS_EXT)
+.PHONY: klayout-drc
+
+magic-drc: ## Run Magic DRC of the CELL cell (usage: make magic-drc [CELL=<cellname>])
+	mkdir -p $(DRC_RPT_DIR)
+	sak-drc.sh -d -m -f "*" -w $(DRC_RPT_DIR) $(LAY_DIR)/$(CELL).$(_GDS_EXT)
+.PHONY: magic-drc
+# ================================================================================================
+
+
+# LVS Targets
+klayout-lvs-netlist: ## Export CDL schematic netlist from Xschem for KLayout LVS
+	mkdir -p $(NET_SCH_DIR)
+	xschem -s -r -x -q --rcfile $(XSCHEM_SCH_DIR)/xschemrc --command ' \
+		set spiceprefix 1; \
+		set lvs_netlist 1; \
+		set top_is_subckt 1; \
+		set lvs_ignore 1; \
+		set ev_precision $(EV_PRECISION); \
+		set netlist_dir $(NET_SCH_DIR); \
+		xschem set netlist_name [file tail [file rootname [xschem get current_name]]]_klayout.cdl; \
+		xschem netlist \
+	' $(XSCHEM_TOP_DIR)/$(CELL).sch
+.PHONY: klayout-lvs-netlist
+
+klayout-lvs: ## Run KLayout LVS of the CELL cell
+	$(MAKE) klayout-lvs-netlist CELL=$(CELL)
+	mkdir -p $(LVS_RPT_DIR)
+	mkdir -p $(NET_LAY_DIR)
+	sak-lvs.sh -d -k -w $(LVS_RPT_DIR) -s $(NET_SCH_DIR)/$(CELL)_klayout.cdl -l $(LAY_DIR)/$(CELL).$(_GDS_EXT) -c $(CELL)
+	mv $(LVS_RPT_DIR)/$(CELL).klayout.lvs/$(CELL)_extracted.cir $(NET_LAY_DIR)/$(CELL)_klayout.cir
+.PHONY: klayout-lvs
+
+magic-lvs-netlist: ## Export SPICE schematic netlist from Xschem for Magic + Netgen LVS
+	mkdir -p $(NET_SCH_DIR)
+	xschem -s -r -x -q --rcfile $(XSCHEM_SCH_DIR)/xschemrc --command ' \
+		set spiceprefix 1; \
+		set lvs_netlist 0; \
+		set top_is_subckt 1; \
+		set lvs_ignore 1; \
+		set ev_precision $(EV_PRECISION); \
+		set netlist_dir $(NET_SCH_DIR); \
+		xschem set netlist_name [file tail [file rootname [xschem get current_name]]]_magic.spice; \
+		xschem netlist \
+	' $(XSCHEM_TOP_DIR)/$(CELL).sch
+.PHONY: magic-lvs-netlist
+
+magic-lvs: ## Run Magic + Netgen LVS of the CELL cell
+	mkdir -p $(LVS_RPT_DIR)
+	mkdir -p $(NET_LAY_DIR)
+	$(MAKE) magic-lvs-netlist CELL=$(CELL)
+	sak-lvs.sh -d -w $(LVS_RPT_DIR) -s $(NET_SCH_DIR)/$(CELL)_magic.spice -l $(LAY_DIR)/$(CELL).$(_GDS_EXT) -c $(CELL)
+	mv $(LVS_RPT_DIR)/$(CELL).magic.lvs/$(CELL).ext.spc $(NET_LAY_DIR)/$(CELL)_magic.ext.spc
+.PHONY: magic-lvs
+# ================================================================================================
+
+
+# PEX Targets
+symbol-pex: ## Build the Xschem PEX symbol <CELL>_pex.sym from <CELL>.sym
+	@if [ ! -f $(XSCHEM_TOP_DIR)/$(CELL).sym ]; then \
+		echo "No symbol $(XSCHEM_TOP_DIR)/$(CELL).sym found, skipping PEX symbol generation."; \
 	else \
-		echo "DRC rule deck configured in gds/ and mag/"; \
+		sed 's/type=subcircuit/type=primitive/' $(XSCHEM_TOP_DIR)/$(CELL).sym > $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym; \
+		if ! grep -q 'type=primitive' $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym; then \
+			rm -f $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym; \
+			echo "ERROR: $(XSCHEM_TOP_DIR)/$(CELL).sym declares neither type=subcircuit nor type=primitive!"; \
+			exit 1; \
+		fi; \
+		echo "Wrote $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym (copy of $(CELL).sym with type=primitive)."; \
 	fi
+.PHONY: symbol-pex
 
-lvs:
-	@echo "--> Executing Netgen LVS verification..."
-	@echo "Comparing netlist/schematic/wind_comp_3v3.spice vs netlist/layout/wind_comp_3v3_pex.spice"
+klayout-pex: ## Run Parasitic Extraction with KPEX of the CELL cell
+	mkdir -p $(NET_PEX_DIR)
+	$(MAKE) symbol-pex CELL=$(CELL)
+	PDK_UNDERSCORED=$$(echo $(PDK) | sed -e 's/-/_/g'); \
+	case $(EXT_MODE) in \
+		1) echo "WARNING: KPEX does not support C-decoupled (C) mode yet, using C-coupled (CC) mode instead."; KPEX_MODE=CC ;; \
+		2) KPEX_MODE=CC ;; \
+		3) KPEX_MODE=RC ;; \
+		*) echo "Invalid EXT_MODE: $(EXT_MODE). Use 1, 2, or 3."; exit 1;; \
+	esac; \
+	kpex \
+	--pdk $$PDK_UNDERSCORED \
+	--cell $(CELL) \
+	--schematic $(XSCHEM_TOP_DIR)/$(CELL).sch \
+	--gds $(LAY_DIR)/$(CELL).$(_GDS_EXT) \
+	--magic \
+	--magic_mode $$KPEX_MODE \
+	--out_dir $(NET_PEX_DIR) \
+	--out_spice $(NET_PEX_DIR)/$(CELL)_klayout_pex_$(EXT_MODE).spice
+	sed -i 's/$(CELL)/$(CELL)_pex/g' $(NET_PEX_DIR)/$(CELL)_klayout_pex_$(EXT_MODE).spice
+	rm -rf $(NET_PEX_DIR)/$(CELL)__$(CELL)
+	rm -f $(CELL).nodes $(CELL).sim
+	@if [ -f $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym ]; then \
+		echo "Reordering pins in $(CELL)_klayout_pex_$(EXT_MODE).spice to match $(CELL)_pex.sym..."; \
+		sak-pin-reorder.py $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym $(NET_PEX_DIR)/$(CELL)_klayout_pex_$(EXT_MODE).spice --format spice; \
+	fi
+.PHONY: klayout-pex
 
-pex:
-	@echo "--> Extracting layout parasitics (PEX RC mode)..."
+magic-pex: ## Run Parasitic Extraction with Magic of the CELL cell
+	mkdir -p $(NET_PEX_DIR)
+	$(MAKE) symbol-pex CELL=$(CELL)
+	sak-pex.sh -d -m $(EXT_MODE) -n $(CELL)_pex -t $(THRESHOLD) -r $(MINRES) -y $(MINDELAY) -w $(NET_PEX_DIR) $(LAY_DIR)/$(CELL).$(_GDS_EXT)
+	mv $(NET_PEX_DIR)/$(CELL).pex.spice $(NET_PEX_DIR)/$(CELL)_magic_pex_$(EXT_MODE).spice
+	rm -f $(NET_PEX_DIR)/pex_$(CELL).tcl
+	@if [ -f $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym ]; then \
+		echo "Reordering pins in $(CELL)_magic_pex_$(EXT_MODE).spice to match $(CELL)_pex.sym..."; \
+		sak-pin-reorder.py $(XSCHEM_TOP_DIR)/$(CELL)_pex.sym $(NET_PEX_DIR)/$(CELL)_magic_pex_$(EXT_MODE).spice --format spice; \
+	fi
+.PHONY: magic-pex
+# ================================================================================================
 
-clean:
-	@echo "--> Cleaning temporary files and build artifacts..."
-	rm -rf *.log *.raw *.out *.val *.ext __pycache__ .pytest_cache
-	rm -rf verification/*.log verification/*.raw verification/__pycache__
+
+# Verify Targets
+klayout-verify: ## Verify CELL cell with KLayout (DRC, LVS)
+	$(MAKE) klayout-drc CELL=$(CELL)
+	$(MAKE) klayout-lvs CELL=$(CELL)
+.PHONY: klayout-verify
+
+klayout-verify-all: ## Verify the top-level cell with KLayout (DRC, LVS)
+	$(MAKE) klayout-verify CELL=$(TOP)
+.PHONY: klayout-verify-all
+
+magic-verify: ## Verify CELL cell with Magic (DRC, LVS, PEX)
+	$(MAKE) magic-drc CELL=$(CELL)
+	$(MAKE) magic-lvs CELL=$(CELL)
+	$(MAKE) magic-pex CELL=$(CELL)
+.PHONY: magic-verify
+
+magic-verify-all: ## Verify the top-level cell with Magic (DRC, LVS, PEX)
+	$(MAKE) magic-verify CELL=$(TOP)
+.PHONY: magic-verify-all
+# ================================================================================================
+
+
+# Verify, Build and Simulate All Target
+all: ## Verify, build and simulate the TOP cell
+	$(MAKE) klayout-verify-all
+	$(MAKE) magic-verify-all
+	$(MAKE) build-top
+	$(MAKE) sim-all
+.PHONY: all
+# ================================================================================================
+
+
+# Proposal PDF Target
+proposal: ## Compile the Chipalooza 4 proposal PDF in doc/proposal/
+	$(MAKE) -C doc/proposal pdf
+	cp doc/proposal/chipalooza4_proposal_Farah_ridha.pdf doc/Proposal_Wind_Comp_3v3.pdf
+.PHONY: proposal
+# ================================================================================================
+
+
+# Clean Targets
+clean: ## Delete generated build/report files (preserves manual schematics, layouts, and doc/sim)
+	rm -rf $(LEF_DIR) $(LIB_DIR) $(VH_DIR)
+	rm -rf $(NET_SCH_DIR) $(NET_LAY_DIR)
+	rm -rf $(RENDER_IMG_DIR)
+	rm -rf $(XSCHEM_SCH_DIR)/simulations $(XSCHEM_TB_DIR)/simulations
+.PHONY: clean
+# ================================================================================================

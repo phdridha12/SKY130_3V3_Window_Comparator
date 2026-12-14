@@ -1,0 +1,11 @@
+Vin vin 0 pulse(0 1.11 1u 100p 100p 8u 16u)
+.control
+save all
+tran 500p 10u
+meas tran trec_l TRIG v(vin) VAL=1.10 RISE=1 TARG v(vout) VAL=1.65 RISE=1
+print trec_l
+write @name\\.raw v(vin) v(vout)
+plot v(vin) v(vout) title "21_overdrive_recovery_time"
+set hcopydevtype=svg
+hardcopy ../plots/@name\\.svg v(vin) v(vout) title "21_overdrive_recovery_time"
+.endc

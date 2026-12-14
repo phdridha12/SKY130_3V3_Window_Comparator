@@ -1,9 +1,0 @@
-magic
-tech sky130A
-timestamp 1732014400
-<< properties >>
-string FIXED_BBOX 0 0 20000 20000
-string GDS_FILE gds/wind_comp_3v3.gds
-string GDS_START 0
-string DESCRIPTION "3.3V Thick-Oxide Window Comparator Macro for Chipalooza 4 (SkyWater SKY130)"
-<< end >>
