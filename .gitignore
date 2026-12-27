@@ -17,6 +17,7 @@ sim_build/
 /schematic/xschem/simulations
 /testbenches/xschem/simulations
 /testbenches/xschem/pre_layout/simulations/pvt_full_results
+/SiliconBridge_PDK_Transfer
 
 # LaTeX intermediate build artifacts
 *.aux

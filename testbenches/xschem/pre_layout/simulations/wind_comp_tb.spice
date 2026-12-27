@@ -1,0 +1,173 @@
+** sch_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/wind_comp/wind_comp_tb.sch
+**.subckt wind_comp_tb
+xcomp1 en vh vin vl vout ibias vss vdd wind_comp
+**** begin user architecture code
+
+
+Vin vin 0 dc {vcm}
+.control
+save all
+alterparam vdd=3
+reset
+save all
+dc Vin 1.05 1.15 100u
+meas dc vt_min WHEN v(vout)=1.5 RISE=1
+set vt_min_val = $&vt_min
+set p_min = $curplot
+alterparam vdd=3.6
+reset
+save all
+dc Vin 1.05 1.15 100u
+meas dc vt_max WHEN v(vout)=1.8 RISE=1
+let vt_min = $vt_min_val
+let psrr_db = 20 * log10(abs(0.6 / (vt_max - vt_min + 1e-15)))
+let vout_min = {$p_min}.vout
+print vt_min vt_max psrr_db
+write 5.raw vout_min v(vout)
+plot vout_min v(vout) title 05_dc_psrr_sweep
+set hcopydevtype=svg
+hardcopy ../plots/5.svg vout_min v(vout) title 05_dc_psrr_sweep
+.endc
+
+
+
+
+
+.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vh={vcm+vrise} vl={vcm-vrise}
+.param ibias=2u en=3.3 cload=0.1p rload=1G
+.param fin=10k vamp=1.65 tnom=27
+.param ac_vdd=0 ac_vss=0
+.temp {tnom}
+.option method=gear
+.option savecurrents
+.option filetype=ascii
+.option color0=white
+.option color1=black
+.option hcopydevtype=svg
+Vdd vdd 0 dc {vdd} ac {ac_vdd}
+Vvh vh 0 dc {vh}
+Cload vout 0 {cload}
+Rload vout vss {rload}
+Vvl vl 0 dc {vl} ac 0
+Ibias vdd ibias dc {ibias}
+Vss vss 0 dc {vss} ac {ac_vss}
+Ven en 0 dc {en}
+
+
+
+** opencircuitdesign pdks install
+.lib /foss/pdks/sky130A/libs.tech/combined/continuous/sky130.lib.spice tt
+.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
+
+**** end user architecture code
+**.ends
+
+* expanding   symbol:  wind_comp/wind_comp.sym # of pins=8
+** sym_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/wind_comp/wind_comp.sym
+** sch_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/wind_comp/wind_comp.sch
+.subckt wind_comp en vh vin vl vout ibias vss vdd
+*.iopin vdd
+*.iopin vss
+*.iopin en
+*.iopin vh
+*.iopin ibias
+*.iopin vl
+*.iopin vout
+*.iopin vin
+x1 vdd vss en vh vin ibias net1 comparator
+x2 vdd vss en vin vl ibias net2 comparator
+x3 net1 net2 vss vss vdd vdd vout sky130_fd_sc_hvl__and2_1
+.ends
+
+
+* expanding   symbol:  comparator/comparator.sym # of pins=7
+** sym_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/comparator/comparator.sym
+** sch_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/comparator/comparator.sch
+.subckt comparator vdd vss en v+ v- ibias vout
+*.iopin vdd
+*.iopin vss
+*.iopin en
+*.iopin v+
+*.iopin v-
+*.iopin ibias
+*.iopin vout
+x1 vdd vss votap vom vop decision_circuit
+XM1 votap votap vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1 W=1.1 nf=1 ad=0.319 as=0.319 pd=2.78 ps=2.78 nrd=0.263636363636364
++ nrs=0.263636363636364 sa=0 sb=0 sd=0 mult=2 m=2
+XM2 votap v+ net1 vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.495 nf=1 ad=0.14355 as=0.14355 pd=1.57 ps=1.57 nrd=0.585858585858586
++ nrs=0.585858585858586 sa=0 sb=0 sd=0 mult=2 m=2
+XM3 votan votan vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1 W=1.1 nf=1 ad=0.319 as=0.319 pd=2.78 ps=2.78 nrd=0.263636363636364
++ nrs=0.263636363636364 sa=0 sb=0 sd=0 mult=2 m=2
+XM4 votan v- net1 vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.495 nf=1 ad=0.14355 as=0.14355 pd=1.57 ps=1.57 nrd=0.585858585858586
++ nrs=0.585858585858586 sa=0 sb=0 sd=0 mult=2 m=2
+XM5 net1 ibias_en vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1.5 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42 nrd=0.69047619047619
++ nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=4 m=4
+x2 vdd vss votan vop vom decision_circuit
+XM6 ibias_en ibias_en vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1.5 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42
++ nrd=0.69047619047619 nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=2 m=2
+XM7 ibias en ibias_en vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0
++ sb=0 sd=0 mult=3 m=3
+x3 en vss vss vdd vdd en_n sky130_fd_sc_hvl__inv_1
+XM8 ibias_en en_n vss vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0
++ sb=0 sd=0 mult=1
+XM9 votap en vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0 sb=0
++ sd=0 mult=1
+XM10 votan en vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0 sb=0
++ sd=0 mult=1
+x4 vdd ibias_en vop vom net2 vss en_n en final_stage_ota
+x5 net2 vss vss vdd vdd vout sky130_fd_sc_hvl__buf_1
+.ends
+
+
+* expanding   symbol:  decision_circuit/decision_circuit.sym # of pins=5
+** sym_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/decision_circuit/decision_circuit.sym
+** sch_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/decision_circuit/decision_circuit.sch
+.subckt decision_circuit vdd vss vota vota_n vout
+*.iopin vdd
+*.iopin vss
+*.iopin vota
+*.iopin vota_n
+*.iopin vout
+XM1 vout vota vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1.5 W=1.13 nf=2 ad=0.16385 as=0.3277 pd=1.71 ps=3.42 nrd=0.256637168141593
++ nrs=0.256637168141593 sa=0 sb=0 sd=0 mult=1
+XM2 vout vout vss vss sky130_fd_pr__nfet_g5v0d10v5 L=2 W=0.545 nf=1 ad=0.15805 as=0.15805 pd=1.67 ps=1.67 nrd=0.532110091743119
++ nrs=0.532110091743119 sa=0 sb=0 sd=0 mult=2 m=2
+XM3 vout vota_n vss vss sky130_fd_pr__nfet_g5v0d10v5 L=2 W=0.545 nf=1 ad=0.15805 as=0.15805 pd=1.67 ps=1.67 nrd=0.532110091743119
++ nrs=0.532110091743119 sa=0 sb=0 sd=0 mult=2 m=2
+.ends
+
+
+* expanding   symbol:  final_stage_ota/final_stage_ota.sym # of pins=8
+** sym_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/final_stage_ota/final_stage_ota.sym
+** sch_path: /foss/designs/skills/SKY130_Wind_Comp_3V3/schematic/xschem/final_stage_ota/final_stage_ota.sch
+.subckt final_stage_ota vdd ibias vop vom vout vss en_n en
+*.iopin vdd
+*.iopin vss
+*.iopin en_n
+*.iopin ibias
+*.iopin vop
+*.iopin vout
+*.iopin vom
+*.iopin en
+XM1 n_mrr vop net1 vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=2.935 nf=1 ad=0.85115 as=0.85115 pd=6.45 ps=6.45
++ nrd=0.0988074957410562 nrs=0.0988074957410562 sa=0 sb=0 sd=0 mult=2 m=2
+XM2 n_mrr n_mrr vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1.5 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42 nrd=0.69047619047619
++ nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=2 m=2
+XM3 vout vom net1 vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=2.935 nf=1 ad=0.85115 as=0.85115 pd=6.45 ps=6.45 nrd=0.0988074957410562
++ nrs=0.0988074957410562 sa=0 sb=0 sd=0 mult=2 m=2
+XM4 vout n_mrr vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1.5 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42 nrd=0.69047619047619
++ nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=2 m=2
+XM6 ibp ibias vss vss sky130_fd_pr__nfet_g5v0d10v5 L=1.5 W=0.42 nf=1 ad=0.1218 as=0.1218 pd=1.42 ps=1.42 nrd=0.69047619047619
++ nrs=0.69047619047619 sa=0 sb=0 sd=0 mult=2 m=2
+XM8 n_mrr en_n vss vss sky130_fd_pr__nfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0 sb=0
++ sd=0 mult=1
+XM9 ibp en vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=0.5 W=0.5 nf=1 ad=0.145 as=0.145 pd=1.58 ps=1.58 nrd=0.58 nrs=0.58 sa=0 sb=0
++ sd=0 mult=1
+XM16 net1 ibp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1 W=2.2 nf=1 ad=0.638 as=0.638 pd=4.98 ps=4.98 nrd=0.131818181818182
++ nrs=0.131818181818182 sa=0 sb=0 sd=0 mult=2 m=2
+XM5 ibp ibp vdd vdd sky130_fd_pr__pfet_g5v0d10v5 L=1 W=2.2 nf=1 ad=0.638 as=0.638 pd=4.98 ps=4.98 nrd=0.131818181818182
++ nrs=0.131818181818182 sa=0 sb=0 sd=0 mult=1
+.ends
+
+.end
