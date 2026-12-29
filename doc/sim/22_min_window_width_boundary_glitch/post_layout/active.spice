@@ -1,4 +1,4 @@
-Vin vin 0 pwl(0 1.45 50u 1.85)
+Vin vin 0 pwl(0 1.00 50u 1.40)
 .control
 save all
 foreach vr 50m 25m 10m 5m

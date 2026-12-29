@@ -14,7 +14,7 @@
 v-sweep
 </text>
 <text stroke="none" fill="black" font-size="16" x="10" y="16">
-dc10: 03_input_common_mode_range
+dc10: "03_input_common_mode_range"
 </text>
 <path stroke="black" d="M50 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="35" y="728">

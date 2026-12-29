@@ -11,29 +11,31 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt, ss, ff, sf, fs (45 corners)` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All 45 PVT corners were executed via `testbenches/ngspice_parallel_mc.py` (`ngspice-47`, `continuous/sky130.lib.spice`) and archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `VOS (worst vos_l / vos_h)` | <= +-15 across 45 PVT | TBD | mV | PENDING |
-| `VOH / VOL` | VOH >= 2.90 / VOL <= 0.10 | TBD | V | PENDING |
-| `PSTAT` | <= 90 (Typ 45) | TBD | uW | PENDING |
-| `Overall Pass Rate` | 45 / 45 corners | TBD | % | PENDING |
+| `VTH_L / VTH_H` | 1.000 / 1.400 nominal | `0.99705–0.99945` / `1.40055–1.40285` (nom `0.99865 / 1.40125`) `[SIMULATED]` | V | PASS |
+| `VOS (worst vos_l / vos_h)` | <= +-15 across 45 PVT | `-2.95 to -0.55` / `+0.55 to +2.85` (nom `-1.35 / +1.25`) `[SIMULATED]` | mV | PASS |
+| `VOH / VOL` | VOH >= 2.90 / VOL <= 0.10 | `2.99997–3.59999` / `7.03 nV–371.9 nV` `[SIMULATED]` | V | PASS |
+| `PSTAT` | <= 90 (Typ 45) | `46.00–69.38` (nom `57.62`, max `69.38 @ sf/125°C/3.6V`) `[SIMULATED]` | uW | PASS |
+| `Overall Pass Rate` | 45 / 45 corners | `45 / 45` (`100.0%`, `0` failures) `[SIMULATED]` | % | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` across all **45 PVT corners** (`tt, ss, ff, sf, fs × −40, 27, 125 °C × 3.0, 3.3, 3.6 V`) using `testbenches/ngspice_parallel_mc.py` after upgrading `final_stage_ota` to an NMOS-input / PMOS-load 5T OTA (`M1,M3 W=0.8/L=0.5 m=2`; `M2,M4 W=1.0/L=0.5 m=2`; `M5 W=0.42/L=1.5 m=6`). **All 45 / 45 corners passed (100% yield, 0 failures)**: worst-case `PSTAT` dropped from `270.84 µW` (PMOS-input OTA `buf_1` crowbar) down to **`69.38 µW`** (`sf/125°C/3.6V`, `20.6 µW` below the `90 µW` spec), nominal `PSTAT` is `57.62 µW`, worst-case offset across all 45 corners is `|VOS| ≤ 2.95 mV` (`5×` below `±15 mV`), and `VOH/VOL` track the rails cleanly (`VOH ≥ VDD − 30 µV`, `VOL ≤ 372 nV`).
 
 ## 3. Principal Code (`principal.spice`)
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -49,7 +51,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -147,8 +149,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -164,7 +167,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -259,4 +262,11 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/12_pvt_corner_analysis.svg` and raw outputs to `raw/`.*
+![PVT Corner Comparison](./figures/wind_comp_tb_pvt_comparison.svg)
+
+![PVT Distributions](./figures/wind_comp_tb_histograms.svg)
+
+![PVT Pass/Fail Status](./figures/wind_comp_tb_status.svg)
+
+- **Full Corner Data:** [`raw/wind_comp_tb_mc_results.csv`](./raw/wind_comp_tb_mc_results.csv) · [`raw/wind_comp_tb_pvt_summary.csv`](./raw/wind_comp_tb_pvt_summary.csv) · [`raw/wind_comp_tb_netlist_snapshot.spice`](./raw/wind_comp_tb_netlist_snapshot.spice)
+- **Vector Plots:** [`wind_comp_tb_pvt_comparison.svg`](./figures/wind_comp_tb_pvt_comparison.svg) · [`wind_comp_tb_histograms.svg`](./figures/wind_comp_tb_histograms.svg) · [`wind_comp_tb_status.svg`](./figures/wind_comp_tb_status.svg)

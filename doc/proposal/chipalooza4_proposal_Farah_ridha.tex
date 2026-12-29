@@ -82,7 +82,7 @@ This design ports and scales our validated $1.2\,\text{V}$ Chipalooza 2 window c
 \section{Utilization / Target Applications}
 \begin{itemize}[leftmargin=*]
     \item Battery over-voltage / under-voltage monitoring.
-    \item Power-good / brown-out detection in $3.3\,\text{V}$ SoC power management.
+    \item Power-on-reset (POR), power-good, and brown-out / over-voltage detection (e.g., nominal $1.2\,\text{V}$ rail window $\texttt{VL} = 1.00\,\text{V}$, $\texttt{VH} = 1.40\,\text{V}$, and programmable windows across the full ICMR) in $3.3\,\text{V}$ SoC power management.
     \item Sensor out-of-range flagging (analog level supervision).
     \item Simple threshold-based wake-up or alarm logic in mixed-signal chips.
 \end{itemize}
@@ -175,7 +175,7 @@ For a slowly-varying monitored signal (the typical use case --- battery or senso
 
 \subsection{DC Characterization}
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Threshold / Offset (\texttt{VOS})}: DC sweep \texttt{VIN} from $0$ to \texttt{VDD} ($3.3\,\text{V}$) with \texttt{VL}, \texttt{VH} at nominal values; record the \texttt{VIN} value where \texttt{OUT} transitions for each comparator and compare it to the ideal \texttt{VL}/\texttt{VH}.
+    \item \textbf{Threshold / Offset (\texttt{VOS})}: DC sweep \texttt{VIN} from $0$ to \texttt{VDD} ($3.3\,\text{V}$) with \texttt{VL}, \texttt{VH} at nominal POR/brown-out window values ($\texttt{VL} = 1.00\,\text{V}$, $\texttt{VH} = 1.40\,\text{V}$, $1.20\,\text{V} \pm 0.20\,\text{V}$); record the \texttt{VIN} value where \texttt{OUT} transitions for each comparator and compare it to the ideal \texttt{VL}/\texttt{VH}.
     \item \textbf{DC Gain (\texttt{AVDC})}: \texttt{OUT} is digital (saturated), so extract gain from the internal pre-buffer analog node --- bias the comparator at its trip point (\texttt{.op}), then run a small-signal \texttt{.ac} analysis around that point.
     \item \textbf{CMRR}: Sweep \texttt{VIN} and the active reference (\texttt{VL} or \texttt{VH}) together at a fixed differential offset across the full common-mode range; measure the resulting shift in trip point.
     \item \textbf{PSRR}: Sweep \texttt{VDD} across its min-max range ($3.0\,\text{V}$ to $3.6\,\text{V}$) at fixed \texttt{VIN}/\texttt{VL}/\texttt{VH}; measure the resulting shift in trip point.

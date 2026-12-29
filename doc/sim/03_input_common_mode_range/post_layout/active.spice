@@ -4,7 +4,7 @@ save all
 alterparam vrise=0.05
 foreach vv 3.0 3.6
   alterparam vdd=$vv
-  foreach vcm_val 0.80 1.25 1.65 2.10 2.45
+  foreach vcm_val 0.80 1.20 1.65 2.10 2.45
     alterparam vcm=$vcm_val
     reset
     save all

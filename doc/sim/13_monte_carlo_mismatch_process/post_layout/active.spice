@@ -1,6 +1,6 @@
 **nr_mc_sims=200
 **nr_workers=8
-**pvt_process = mc
+**pvt_process = tt_mm
 **pvt_temp = 27
 **pvt_vdd = 3.3
 **results_plot_begin

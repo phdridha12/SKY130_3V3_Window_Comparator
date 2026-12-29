@@ -220,7 +220,7 @@ N 800 390 820 390 {lab=vout}
 C {decision_circuit/decision_circuit.sym} -560 110 0 1 {name=x1}
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} -150 90 0 0 {name=M1
 W=1.1
-L=1
+L=0.5
 nf=1
 mult=2
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -233,7 +233,7 @@ model=pfet_g5v0d10v5
 spiceprefix=X
 }
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} -150 230 0 0 {name=M2
-W=0.495
+W=1.5
 L=0.5
 nf=1
 mult=2
@@ -248,7 +248,7 @@ spiceprefix=X
 }
 C {sky130_fd_pr/pfet_g5v0d10v5.sym} 150 90 0 1 {name=M3
 W=1.1
-L=1
+L=0.5
 nf=1
 mult=2
 ad="expr('int((@nf + 1)/2) * @W / @nf * 0.29')"
@@ -261,7 +261,7 @@ model=pfet_g5v0d10v5
 spiceprefix=X
 }
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} 150 230 0 1 {name=M4
-W=0.495
+W=1.5
 L=0.5
 nf=1
 mult=2

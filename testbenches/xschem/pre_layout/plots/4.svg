@@ -14,7 +14,7 @@
 v-sweep
 </text>
 <text stroke="none" fill="black" font-size="16" x="10" y="16">
-dc2: 04_dc_cmrr_sweep
+dc2: "04_dc_cmrr_sweep"
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M50 704l0 -637"/>
 <text stroke="none" fill="black" font-size="16" x="30" y="728">
@@ -107,7 +107,7 @@ v(vin)
 <text stroke="none" fill="black" font-size="16" x="106" y="32">
 v(vout)
 </text>
-<path stroke="blue" d="M50 704l460 0 1 -601 459 0"/>
+<path stroke="blue" d="M50 704l448 0 1 -601 471 0"/>
 <path stroke="#FFA500" d="M460 39l46 0"/>
 <text stroke="none" fill="black" font-size="16" x="516" y="48">
 v(vl)

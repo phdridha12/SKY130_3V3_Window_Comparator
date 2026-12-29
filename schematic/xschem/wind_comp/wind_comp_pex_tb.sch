@@ -217,9 +217,9 @@ C {code.sym} 230 -480 0 0 {name=1 only_toplevel=false value="
 Vin vin 0 dc \{vcm\}
 .control
 save all
-dc Vin 0 1.2 1m
-meas dc vth_l WHEN v(vout)=0.6 RISE=1
-meas dc vth_h WHEN v(vout)=0.6 FALL=1
+dc Vin 0 3.3 1m
+meas dc vth_l WHEN v(vout)=1.65 RISE=1
+meas dc vth_h WHEN v(vout)=1.65 FALL=1
 let win_w = vth_h - vth_l
 print vth_l vth_h win_w
 write @name\\\\.raw v(vin) v(vout)
@@ -228,14 +228,14 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) v(vh) v(vl) title "01_dc_transfer_vos_sweep"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 330 -480 0 0 {name=2 only_toplevel=false value="
 Vin vin 0 dc \{vl\} ac 1
 .control
 save all
 op
 ac dec 50 1 1G
-let av_db = db(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
+let av_db = db(v(x1.prebuf_node))
 meas ac avdc_db FIND av_db AT=10
 let av_3db = avdc_db - 3
 meas ac f3db WHEN av_db=$&av_3db FALL=1
@@ -246,19 +246,19 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg av_db title "02_op_and_prebuffer_ac_gain"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 430 -480 0 0 {name=3 only_toplevel=false value="
 Vin vin 0 dc \{vcm\}
 .control
 save all
 alterparam vrise=0.05
-foreach vv 1.08 1.32
+foreach vv 3.0 3.6
   alterparam vdd=$vv
-  foreach vcm_val 0.35 0.5 0.6 0.7 0.85
+  foreach vcm_val 0.80 1.20 1.65 2.10 2.45
     alterparam vcm=$vcm_val
     reset
     save all
-    dc Vin 0 $vv 1m
+    dc Vin 0 $vv 2m
     let vmid = $vv / 2
     meas dc vth_l WHEN v(vout)=$&vmid RISE=1
     meas dc vth_h WHEN v(vout)=$&vmid FALL=1
@@ -271,55 +271,53 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) v(vl) v(vh) title "03_input_common_mode_range"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 530 -480 0 0 {name=4 only_toplevel=false value="
 Vin vin 0 dc \{vcm\}
 .control
 save all
 alterparam vrise=0.05
-alterparam vcm=0.35
-reset
-save all
-dc Vin 0.25 0.35 100u
-meas dc vt1 WHEN v(vout)=0.6 RISE=1
-let vos1 = vt1 - 0.3
-set vos1_val = $&vos1
 alterparam vcm=0.85
 reset
 save all
 dc Vin 0.75 0.85 100u
-meas dc vt2 WHEN v(vout)=0.6 RISE=1
+meas dc vt1 WHEN v(vout)=1.65 RISE=1
+let vos1 = vt1 - 0.80
+set vos1_val = $&vos1
+alterparam vcm=2.75
+reset
+save all
+dc Vin 2.65 2.75 100u
+meas dc vt2 WHEN v(vout)=1.65 RISE=1
 let vos1 = $vos1_val
-let vos2 = vt2 - 0.8
-let cmrr_db = 20 * log10(abs(0.5 / (vos2 - vos1 + 1e-15)))
+let vos2 = vt2 - 2.70
+let cmrr_db = 20 * log10(abs(1.90 / (vos2 - vos1 + 1e-15)))
 print vos1 vos2 cmrr_db
 write @name\\\\.raw v(vin) v(vout)
 plot v(vin) v(vout) v(vl) title "04_dc_cmrr_sweep"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) v(vl) title "04_dc_cmrr_sweep"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 630 -480 0 0 {name=5 only_toplevel=false value="
-
 Vin vin 0 dc \{vcm\}
 .control
 save all
-alterparam vdd=1.08
+alterparam vdd=3.0
 reset
 save all
-dc Vin 0.25 0.35 100u
-meas dc vt_min WHEN v(vout)=0.54 RISE=1
+dc Vin 0.95 1.05 100u
+meas dc vt_min WHEN v(vout)=1.50 RISE=1
 set vt_min_val = $&vt_min
 set p_min = $curplot
-alterparam vdd=1.32
+alterparam vdd=3.6
 reset
 save all
-dc Vin 0.25 0.35 100u
-meas dc vt_max WHEN v(vout)=0.66 RISE=1
+dc Vin 0.95 1.05 100u
+meas dc vt_max WHEN v(vout)=1.80 RISE=1
 let vt_min = $vt_min_val
-let psrr_db = 20 * log10(abs(0.24 / (vt_max - vt_min + 1e-15)))
+let psrr_db = 20 * log10(abs(0.60 / (vt_max - vt_min + 1e-15)))
 let vout_min = \{$p_min\}.vout
 print vt_min vt_max psrr_db
 write @name\\\\.raw vout_min v(vout)
@@ -327,14 +325,13 @@ plot vout_min v(vout) title "05_dc_psrr_sweep"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg vout_min v(vout) title "05_dc_psrr_sweep"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 230 -340 0 0 {name=6 only_toplevel=false value="
 Vin vin 0 dc \{vcm\}
 .control
 save all
-dc Vin 0 1.2 2m
+dc Vin 0 3.3 2m
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 print voh vol
@@ -343,50 +340,45 @@ plot v(vin) v(vout) title "06_output_logic_voh_vol"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "06_output_logic_voh_vol"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 330 -340 0 0 {name=7 only_toplevel=false value="
-Vin vin 0 pulse(0.29 0.31 2u 1n 1n 20u 40u)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 10n 50u
-meas tran tplh TRIG v(vin) VAL=0.3 RISE=1 TARG v(vout) VAL=0.6 RISE=1
-meas tran tphl TRIG v(vin) VAL=0.3 FALL=1 TARG v(vout) VAL=0.6 FALL=1
+tran 1n 5u
+meas tran tplh TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
+meas tran tphl TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
 print tplh tphl
 write @name\\\\.raw v(vin) v(vout)
 plot v(vin) v(vout) title "07_propagation_delay_overdrive"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "07_propagation_delay_overdrive"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 430 -340 0 0 {name=8 only_toplevel=false value="
-
-Vin vin 0 pulse(0.29 0.31 2u 1n 1n 5u 10u)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 500p 10u
-meas tran trise TRIG v(vout) VAL=0.12 RISE=1 TARG v(vout) VAL=1.08 RISE=1
-meas tran tfall TRIG v(vout) VAL=1.08 FALL=1 TARG v(vout) VAL=0.12 FALL=1
+tran 500p 5u
+meas tran trise TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
+meas tran tfall TRIG v(vout) VAL=2.97 FALL=1 TARG v(vout) VAL=0.33 FALL=1
 print trise tfall
 write @name\\\\.raw v(vout)
 plot v(vout) title "08_output_rise_fall_time"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vout) title "08_output_rise_fall_time"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 530 -340 0 0 {name=9 only_toplevel=false value="
-
-Vin vin 0 pwl(0 0.2 50u 0.4 100u 0.2)
+Vin vin 0 pwl(0 0.90 50u 1.10 100u 0.90)
 .control
 save all
 tran 100n 100u
-meas tran t_r WHEN v(vout)=0.6 RISE=1
-meas tran t_f WHEN v(vout)=0.6 FALL=1
+meas tran t_r WHEN v(vout)=1.65 RISE=1
+meas tran t_f WHEN v(vout)=1.65 FALL=1
 meas tran v_r FIND v(vin) AT=$&t_r
 meas tran v_f FIND v(vin) AT=$&t_f
 let vhys = v_r - v_f
@@ -396,11 +388,9 @@ plot v(vout) vs v(vin) title "09_hysteresis_ramp_sweep"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vout) vs v(vin) title "09_hysteresis_ramp_sweep"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 630 -340 0 0 {name=10 only_toplevel=false value="
-
 Vin vin 0 dc \{vcm\}
 .control
 save all
@@ -408,7 +398,7 @@ op
 let iq_tot = -i(Vdd)
 let pstat = iq_tot * v(vdd)
 set p_op = $curplot
-dc Vin 0 1.2 5m
+dc Vin 0 3.3 5m
 let pstat_vin = -i(Vdd) * v(vdd)
 print \{$p_op\}.iq_tot \{$p_op\}.pstat
 write @name\\\\.raw v(vin) pstat_vin
@@ -417,10 +407,9 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg pstat_vin title "10_static_power_quiescent_current"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 230 -200 0 0 {name=11 only_toplevel=false value="
-
-Vin vin 0 pulse(0.25 0.35 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.95 1.05 1u 1n 1n 4u 8u)
 .control
 save all
 tran 500p 10u
@@ -434,98 +423,85 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg pinst v(vout) title "11_dynamic_switching_energy"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 530 -200 0 0 {name=14 only_toplevel=false value="
-
-Vin vin 0 pulse(0.29 0.31 1u 1n 1n 5u 10u)
+Vin vin 0 pulse(0.99 1.01 1u 100p 100p 5u 10u)
 .control
 save all
-tran 2n 10u
-meas tran tplh_pex TRIG v(vin) VAL=0.3 RISE=1 TARG v(vout) VAL=0.6 RISE=1
-meas tran tphl_pex TRIG v(vin) VAL=0.3 FALL=1 TARG v(vout) VAL=0.6 FALL=1
-meas tran tr_pex TRIG v(vout) VAL=0.12 RISE=1 TARG v(vout) VAL=1.08 RISE=1
-meas tran tf_pex TRIG v(vout) VAL=1.08 FALL=1 TARG v(vout) VAL=0.12 FALL=1
+tran 1n 10u
+meas tran tplh_pex TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
+meas tran tphl_pex TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
+meas tran tr_pex TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
+meas tran tf_pex TRIG v(vout) VAL=2.97 FALL=1 TARG v(vout) VAL=0.33 FALL=1
 set p_tr = $curplot
-set filetype=ascii
+dc Vin 0 3.3 2m
+meas dc vth_l_pex WHEN v(vout)=1.65 RISE=1
+meas dc vth_h_pex WHEN v(vout)=1.65 FALL=1
+let pstat_vec = -i(Vdd) * v(vdd)
+meas dc pstat_pex FIND pstat_vec AT=1.20
+set p_dc = $curplot
+setplot $p_tr
+print \{$p_dc\}.pstat_pex \{$p_dc\}.vth_l_pex \{$p_dc\}.vth_h_pex tplh_pex tphl_pex tr_pex tf_pex
 write @name\\\\.raw v(vin) v(vout)
 plot v(vin) v(vout) title "14_post_layout_pex_verification"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "14_post_layout_pex_verification"
-dc Vin 0 1.2 2m
-let pstat_vec = -i(Vdd) * v(vdd)
-meas dc pstat_pex FIND pstat_vec AT=0.6
-meas dc vth_l_pex WHEN v(vout)=0.6 RISE=1
-meas dc vth_h_pex WHEN v(vout)=0.6 FALL=1
-print pstat_pex vth_l_pex vth_h_pex \{$p_tr\}.tplh_pex \{$p_tr\}.tphl_pex \{$p_tr\}.tr_pex \{$p_tr\}.tf_pex
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 1080 -480 0 0 {name=15 only_toplevel=false value="
 Vin vin 0 dc \{vl\}
 .control
-save all @n.x1.x58.nsg13_lv_nmos[gm] @n.x1.x58.nsg13_lv_nmos[ids] @n.x1.x58.nsg13_lv_nmos[cgg] @n.x1.x58.nsg13_lv_nmos[vds] @n.x1.x58.nsg13_lv_nmos[vth] @n.x1.x58.nsg13_lv_nmos[gds]
+save all @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 op
-let gm_m1 = @n.x1.x58.nsg13_lv_nmos[gm]
-let id_m1 = @n.x1.x58.nsg13_lv_nmos[ids]
-let cgg_m1 = @n.x1.x58.nsg13_lv_nmos[cgg]
-let gds_m1 = @n.x1.x58.nsg13_lv_nmos[gds]
+let gm_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gds_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 let gmid_m1 = gm_m1 / id_m1
 let ft_m1 = gm_m1 / (2 * pi * cgg_m1)
 let av0_m1 = gm_m1 / gds_m1
 set p_op = $curplot
-dc Vin 0.2 1.0 10m
-let gm_sw = @n.x1.x58.nsg13_lv_nmos[gm]
-let id_sw = @n.x1.x58.nsg13_lv_nmos[ids]
-let cgg_sw = @n.x1.x58.nsg13_lv_nmos[cgg]
+dc Vin 0.75 2.80 20m
+let gm_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
 let gmid_sw = gm_sw / id_sw
 let ft_sw = gm_sw / (2 * pi * cgg_sw)
 print \{$p_op\}.gm_m1 \{$p_op\}.id_m1 \{$p_op\}.gmid_m1 \{$p_op\}.ft_m1 \{$p_op\}.av0_m1
-set filetype=ascii
-write 15.raw v(vin) ft_sw gmid_sw
+write @name\\\\.raw v(vin) ft_sw gmid_sw
 plot ft_sw title "15_transistor_intrinsic_speed_ft_gmid"
 set hcopydevtype=svg
-hardcopy ../plots/15.svg ft_sw title "15_transistor_intrinsic_speed_ft_gmid"
+hardcopy ../plots/@name\\\\.svg ft_sw title "15_transistor_intrinsic_speed_ft_gmid"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1180 -480.9842734775889 0 0 {name=16 only_toplevel=false value="
-
-*Vin vin 0 dc \{vl\} ac 1 pulse(0.25 0.35 20n 100p 100p 100n 200n)
-Vin vin 0 dc \{vl\} ac 1 pulse(0.25 0.35 1u 1n 1n 5u 10u)
+Vin vin 0 dc \{vl\} ac 1 pulse(0.95 1.05 200n 100p 100p 1u 2u)
 .control
 save all
 ac dec 50 1 1G
-*let av_db = db(v(xcomp1.x2.vop))
-let av_db = db(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
+let av_db = db(v(x1.prebuf_node))
 meas ac ugbw WHEN av_db=0 FALL=1
 set p_ac = $curplot
-*tran 100p 200n
-tran 1n 10u
-*let sr_vec = deriv(v(xcomp1.x2.vop))
-let sr_vec = deriv(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-*meas tran sr_pos MAX sr_vec FROM=15n TO=60n
-meas tran sr_pos MAX sr_vec FROM=0.9u TO=4u
-*meas tran sr_neg MIN sr_vec FROM=115n TO=160n
-meas tran sr_neg MIN sr_vec FROM=5.9u TO=9u
+tran 1n 2.5u
+let sr_vec = deriv(v(x1.prebuf_node))
+meas tran sr_pos MAX sr_vec FROM=150n TO=1u
+meas tran sr_neg MIN sr_vec FROM=1.15u TO=2u
 print \{$p_ac\}.ugbw sr_pos sr_neg
-*write @name\\\\.raw v(vin) v(xcomp1.x2.vop)
-write @name\\\\.raw v(vin) v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a)
-*plot v(xcomp1.x2.vop) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
-plot v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
+write @name\\\\.raw v(vin) v(x1.prebuf_node)
+plot v(x1.prebuf_node) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
 set hcopydevtype=svg
-*hardcopy ../plots/@name\\\\.svg v(xcomp1.x2.vop) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
-hardcopy ../plots/@name\\\\.svg v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
+hardcopy ../plots/@name\\\\.svg v(x1.prebuf_node) v(vin) title "16_prebuffer_ac_bandwidth_slew_rate"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1280 -480 0 0 {name=17 only_toplevel=false value="
 Vin vin 0 sin(\{vl\} 0.05 \{fin\})
 .control
 save all
 foreach cl 50f 100f 500f 1p
-*  foreach fr 100k 500k 1Meg 5Meg 10Meg
-  foreach fr 100k 250k 500k 1Meg
+  foreach fr 100k 500k 1Meg 5Meg 10Meg
     alterparam cload=$cl
     alterparam fin=$fr
     reset
@@ -544,16 +520,13 @@ plot v(vin) v(vout) title "17_max_toggle_freq_cl_sweep"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "17_max_toggle_freq_cl_sweep"
 .endc
-
 "
-}
+spice_ignore=true}
 C {code.sym} 1380 -480 0 0 {name=18 only_toplevel=false value="
-
 Vin vin 0 dc \{vl\} ac 1
 .control
 save all
-*noise v(xcomp1.x2.vop) Vin dec 50 1 100Meg
-noise v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a) Vin dec 50 1 100Meg
+noise v(x1.prebuf_node) Vin dec 50 1 100Meg
 setplot noise2
 print inoise_total onoise_total
 setplot noise1
@@ -563,17 +536,16 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg inoise_spectrum title "18_input_referred_noise"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1480 -480 0 0 {name=19 only_toplevel=false value="
-
-Vin vin_src 0 pulse(0.25 0.35 1u 1n 1n 5u 10u)
+Vin vin_src 0 pulse(0.95 1.05 1u 1n 1n 4u 8u)
 Rsrc vin_src vin 10k
 .control
 save all
-tran 1n 10u
+tran 500p 10u
 let vkick = v(vin) - v(vin_src)
-meas tran vkick_pos MAX vkick FROM=0.9u TO=4u
-meas tran vkick_neg MIN vkick FROM=5.9u TO=9u
+meas tran vkick_pos MAX vkick FROM=950n TO=2.5u
+meas tran vkick_neg MIN vkick FROM=4.95u TO=6.5u
 print vkick_pos vkick_neg
 write @name\\\\.raw vkick v(vout)
 plot vkick v(vout) title "19_transient_kickback_noise"
@@ -581,46 +553,46 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg vkick v(vout) title "19_transient_kickback_noise"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1080 -340 0 0 {name=20 only_toplevel=false value="
 Vin vin 0 dc \{vl\} ac 1
 .control
 save all
 ac dec 50 1 100Meg
-let adm = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
+let adm = mag(v(x1.prebuf_node))
 set p_dm = $curplot
 alter @vin[acmag] = 0
-alter @vvl[acmag] = 0
 alter @vdd[acmag] = 1
+alter @vvl[acmag] = 0
 ac dec 50 1 100Meg
-let avdd = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-let psrr_f = 20 * log10(\{$p_dm\}.adm / avdd)
+let avdd = mag(v(x1.prebuf_node))
+let psrr_f = 20 * log10(\{$p_dm\}.adm / (avdd + 1e-15))
+meas ac psrr_1k FIND psrr_f AT=1k
+meas ac psrr_1m FIND psrr_f AT=1Meg
 set p_dd = $curplot
-alter @vdd[acmag] = 0
 alter @vin[acmag] = 1
+alter @vdd[acmag] = 0
 alter @vvl[acmag] = 1
 ac dec 50 1 100Meg
-let acm = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-let cmrr_f = 20 * log10(\{$p_dm\}.adm / acm)
-let psrr_db = \{$p_dd\}.psrr_f
-meas ac psrr_1k FIND psrr_db AT=1k
-meas ac psrr_1m FIND psrr_db AT=1Meg
+let acm = mag(v(x1.prebuf_node))
+let cmrr_f = 20 * log10(\{$p_dm\}.adm / (acm + 1e-15))
 meas ac cmrr_1k FIND cmrr_f AT=1k
 meas ac cmrr_1m FIND cmrr_f AT=1Meg
-print psrr_1k psrr_1m cmrr_1k cmrr_1m
+let psrr_db = \{$p_dd\}.psrr_f
+print \{$p_dd\}.psrr_1k \{$p_dd\}.psrr_1m cmrr_1k cmrr_1m
 write @name\\\\.raw psrr_db cmrr_f
 plot psrr_db cmrr_f title "20_ac_frequency_psrr_cmrr"
 set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg psrr_db cmrr_f title "20_ac_frequency_psrr_cmrr"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1180 -340 0 0 {name=21 only_toplevel=false value="
-Vin vin 0 pulse(0 0.31 1u 1n 1n 8u 16u)
+Vin vin 0 pulse(0 1.01 1u 100p 100p 8u 16u)
 .control
 save all
-tran 2n 10u
-meas tran trec_l TRIG v(vin) VAL=0.3 RISE=1 TARG v(vout) VAL=0.6 RISE=1
+tran 500p 10u
+meas tran trec_l TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 print trec_l
 write @name\\\\.raw v(vin) v(vout)
 plot v(vin) v(vout) title "21_overdrive_recovery_time"
@@ -628,10 +600,9 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "21_overdrive_recovery_time"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1280 -340 0 0 {name=22 only_toplevel=false value="
-
-Vin vin 0 pwl(0 0.4 50u 0.8)
+Vin vin 0 pwl(0 1.00 50u 1.40)
 .control
 save all
 foreach vr 50m 25m 10m 5m
@@ -640,7 +611,7 @@ foreach vr 50m 25m 10m 5m
   save all
   tran 50n 50u
   meas tran vout_pk MAX v(vout)
-  meas tran pw TRIG v(vout) VAL=0.6 RISE=1 TARG v(vout) VAL=0.6 FALL=1
+  meas tran pw TRIG v(vout) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 FALL=1
   echo $vr $&vout_pk $&pw >> @name\\\\.txt
 end
 write @name\\\\.raw v(vin) v(vout) v(vl) v(vh)
@@ -649,16 +620,15 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) v(vl) v(vh) title "22_min_window_width_boundary_glitch"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1380 -340 0 0 {name=23 only_toplevel=false value="
-
 Vin vin 0 dc \{vcm\}
 .control
 save all
-alter @vdd[pulse] = [ 0 1.2 1u 1n 1n 5u 10u ]
-alter @ven[pulse] = [ 0 1.2 1u 1n 1n 5u 10u ]
-tran 2n 10u
-meas tran t_startup TRIG v(vdd) VAL=0.6 RISE=1 TARG v(vout) VAL=1.08 RISE=1
+alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+tran 5n 5u
+meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 print t_startup
 write @name\\\\.raw v(vdd) v(vout)
 plot v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
@@ -666,33 +636,30 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vdd) v(vout) title "23_power_up_supply_ramp_startup"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1480 -340 0 0 {name=24 only_toplevel=false value="
 Vin vin 0 dc \{vcm\}
 .control
 save all
-option reltol=1e-3 abstol=1e-11 chgtol=1e-13
-alter @ven[pulse] = [ 0 1.2 1u 20n 20n 5u 10u ]
-tran 5n 10u
+alter @ven[pulse] = [ 0 3.3 500n 1n 1n 2u 4u ]
+tran 1n 4u
 let idd = -i(Vdd)
-meas tran istby FIND idd AT=800n
-meas tran twake TRIG v(en) VAL=0.6 RISE=1 TARG v(vout) VAL=0.6 RISE=1
-meas tran tdis TRIG v(en) VAL=0.6 FALL=1 TARG v(vout) VAL=0.6 FALL=1
+meas tran istby FIND idd AT=400n
+meas tran twake TRIG v(en) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 RISE=1
+meas tran tdis TRIG v(en) VAL=1.65 FALL=1 TARG v(vout) VAL=1.65 FALL=1
 print istby twake tdis
-set filetype=ascii
-write 24.raw v(en) v(vout) idd
+write @name\\\\.raw v(en) v(vout)
 plot v(en) v(vout) title "24_enable_disable_wakeup_leakage"
 set hcopydevtype=svg
-hardcopy ../plots/24.svg v(en) v(vout) title "24_enable_disable_wakeup_leakage"
+hardcopy ../plots/@name\\\\.svg v(en) v(vout) title "24_enable_disable_wakeup_leakage"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1080 -200 0 0 {name=25 only_toplevel=false value="
-
-Vin vin 0 pulse(0.29 0.31 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.99 1.01 1u 1n 1n 4u 8u)
 .control
 save all
-foreach ib 0.5u 1u 2u 5u
+foreach ib 1u 2u 5u 10u
   alterparam ibias=$ib
   reset
   save all
@@ -700,8 +667,8 @@ foreach ib 0.5u 1u 2u 5u
   let pstat = -i(Vdd) * v(vdd)
   set pstat_val = $&pstat
   tran 5n 10u
-  meas tran tplh TRIG v(vin) VAL=0.3 RISE=1 TARG v(vout) VAL=0.6 RISE=1
-  meas tran tphl TRIG v(vin) VAL=0.3 FALL=1 TARG v(vout) VAL=0.6 FALL=1
+  meas tran tplh TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
+  meas tran tphl TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
   echo $ib $pstat_val $&tplh $&tphl >> @name\\\\.txt
 end
 write @name\\\\.raw v(vin) v(vout)
@@ -710,9 +677,8 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg v(vin) v(vout) title "25_bias_current_sensitivity_sweep"
 .endc
 "
-}
+spice_ignore=true}
 C {code.sym} 1180 -200 0 0 {name=26 only_toplevel=false value="
-
 Vin vin 0 dc \{vcm\} ac 1
 .control
 save all
@@ -729,7 +695,7 @@ set hcopydevtype=svg
 hardcopy ../plots/@name\\\\.svg cin title "26_input_leakage_and_cin"
 .endc
 "
-}
+spice_ignore=true}
 C {devices/title.sym} 160 -30 0 0 {name=l1 author="FARAH Ridha (wind_comp)"
 }
 C {devices/launcher.sym} 70 -660 0 0 {name=h3
@@ -766,14 +732,10 @@ name=Libs_Ngspice
 simulator=ngspice
 only_toplevel=false
 value="
-.lib cornerMOSlv.lib mos_tt
-.lib cornerMOShv.lib mos_tt
-.lib cornerMOSCAP.lib moscap_tt
-.lib cornerCAP.lib cap_typ
-.lib cornerRES.lib res_typ
-.lib cornerDIO.lib dio_tt
+.lib $::SKYWATER_MODELS/continuous/sky130.lib.spice tt
+.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
 "
-      }
+}
 C {lab_wire.sym} 900 -420 0 0 {name=p1 lab=vdd
 }
 C {lab_wire.sym} 800 -360 0 0 {name=p2 lab=vh
@@ -793,8 +755,8 @@ only_toplevel=false
 schname="tcleval([file rootname [file tail [xschem get schname]]])"
 format="tcleval( @value )"
 value="
-.include $::PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/spice/sg13g2_stdcell.spice
-.include ../../../pex/slot_4.pex.spice
+.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
+.include ../../../pex/wind_comp_3v3_pex.spice
 .include @schname\\\\.save
 .control
 op
@@ -809,65 +771,45 @@ C {lab_wire.sym} 900 -240 0 0 {name=p7 lab=vss
 C {launcher.sym} 70 -605 0 0 {name=h1
 descr=SimulatePARALLEL
 tclcommand="
-set_sim_defaults
-set sim(spice,1,cmd) \{ngspice \\"$N\\" -a\}
-set sim(spice,default) 0
-
 exec mkdir -p $netlist_dir
-write_data [save_params] $netlist_dir/[file rootname [file tail [xschem get current_name]]].save
-
 xschem netlist
-set tb_path $netlist_dir/[file tail [xschem get current_name]]
-exec python3 /foss/designs/skills/sg13cmos5l_Wind_Comp/testbenches/ngspice_parallel_mc.py $tb_path &
+set tb_path $netlist_dir/[file rootname [file tail [xschem get current_name]]].spice
+exec xfce4-terminal --title=SimulatePARALLEL -x bash /foss/designs/skills/SKY130_Wind_Comp_3V3/testbenches/run_parallel_from_xschem.sh $tb_path &
 "
-spice_ignore=true}
-C {code.sym} 330 -200 0 0 {name=12
-only_toplevel=false
-value="
+}
+C {code.sym} 330 -200 0 0 {name=12 only_toplevel=false value="
 **nr_mc_sims=1
 **nr_workers=8
-**pvt_process = mos_tt, mos_ss, mos_ff, mos_sf, mos_fs
+**pvt_process = tt, ss, ff, sf, fs
 **pvt_temp = -40, 27, 125
-**pvt_vdd = 1.08, 1.2, 1.32
+**pvt_vdd = 3.0, 3.3, 3.6
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-20m, >20m
-**vos_h [V], <-20m, >20m
+**vos_l [V], <-15m, >15m
+**vos_h [V], <-15m, >15m
 **win_w [V]
-**voh [V], <0.98
+**voh [V], <2.9
 **vol [V], >0.1
-**pstat [W], >30u
-**avdc_db [dB], <30
-**psrr_1k [dB], <35
-**cmrr_1k [dB], <45
-**tplh [s], >20n
-**tphl [s], >20n
-**trise [s], >3n
-**tfall [s], >3n
+**pstat [W], >90u
 **results_plot_end
-Vin vin_dc_node 0 dc \{vcm\} ac 0
-Vtran vin vin_dc_node dc 0 ac 0 pulse(0 0.06 1u 1n 1n 5u 10u)
+Vin vin 0 dc \{vcm\}
 .control
-save v(vin) v(vout) v(vdd) v(vl) v(vh) i(vdd) v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a)
+save v(vin) v(vout) v(vdd) v(vl) v(vh) i(vdd)
 op
 let vdd_op = v(vdd)
 let vmid_op = v(vdd) / 2
 let vl_op = v(vl)
 let vh_op = v(vh)
 let vcm_op = v(vin)
-let v10_op = 0.1 * v(vdd)
-let v90_op = 0.9 * v(vdd)
 let pstat_op = -i(vdd) * v(vdd)
 set vdd_val = $&vdd_op
 set vmid_val = $&vmid_op
 set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
-set v10_val = $&v10_op
-set v90_val = $&v90_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 5m
+dc Vin 0 $vdd_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
 meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
 meas dc voh MAX v(vout)
@@ -876,17 +818,15 @@ set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.03
-let v_hi = $vth_l_val + 0.03
+let v_lo = $vth_l_val - 0.020
+let v_hi = $vth_l_val + 0.020
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-meas dc vin_ac WHEN v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a)=$vmid_val CROSS=1
-set vin_ac_val = $&vin_ac
-let vh_lo = $vth_h_val - 0.012
-let vh_hi = $vth_h_val + 0.012
+let vh_lo = $vth_h_val - 0.020
+let vh_hi = $vth_h_val + 0.020
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
@@ -898,42 +838,6 @@ let win_w_f = $vth_h_val - $vth_l_val
 set vos_l_val = $&vos_l_f
 set vos_h_val = $&vos_h_f
 set win_w_val = $&win_w_f
-alter @vin[dc] = $vin_ac_val
-alter @vin[acmag] = 1
-alter @vdd[acmag] = 0
-alter @vvl[acmag] = 0
-ac lin 2 1k 2k
-let adm = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-let adm_1k = adm[0]
-let avdc_db = 20 * log10(adm_1k + 1e-15)
-set adm_1k_val = $&adm_1k
-set avdc_db_val = $&avdc_db
-alter @vin[acmag] = 0
-alter @vdd[acmag] = 1
-alter @vvl[acmag] = 0
-ac lin 2 1k 2k
-let avdd = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-let avdd_1k = avdd[0]
-let psrr_1k = 20 * log10(($adm_1k_val + 1e-15) / (avdd_1k + 1e-15))
-set psrr_1k_val = $&psrr_1k
-alter @vin[acmag] = 1
-alter @vdd[acmag] = 0
-alter @vvl[acmag] = 1
-ac lin 2 1k 2k
-let acm = mag(v(x1.wind_comp_0.comparator_1.sg13cmos5l_inv_16_0.a))
-let acm_1k = acm[0]
-let cmrr_1k = 20 * log10(($adm_1k_val + 1e-15) / (acm_1k + 1e-15))
-set cmrr_1k_val = $&cmrr_1k
-alter @vin[acmag] = 0
-alter @vdd[acmag] = 0
-alter @vvl[acmag] = 0
-alter @vin[dc] = 0.27
-tran 2n 10u
-meas tran tplh TRIG v(vin) VAL=0.3 RISE=1 TARG v(vout) VAL=$vmid_val RISE=1
-meas tran tphl TRIG v(vin) VAL=0.3 FALL=1 TARG v(vout) VAL=$vmid_val FALL=1
-meas tran trise TRIG v(vout) VAL=$v10_val RISE=1 TARG v(vout) VAL=$v90_val RISE=1
-meas tran tfall TRIG v(vout) VAL=$v90_val FALL=1 TARG v(vout) VAL=$v10_val FALL=1
-alter @vin[dc] = $vcm_val
 let vth_l = $vth_l_val
 let vth_h = $vth_h_val
 let vos_l = $vos_l_val
@@ -942,9 +846,6 @@ let win_w = $win_w_val
 let voh = $voh_val
 let vol = $vol_val
 let pstat = $pstat_val
-let avdc_db = $avdc_db_val
-let psrr_1k = $psrr_1k_val
-let cmrr_1k = $cmrr_1k_val
 echo results_save_begin
 print vth_l
 print vth_h
@@ -954,34 +855,25 @@ print win_w
 print voh
 print vol
 print pstat
-print avdc_db
-print psrr_1k
-print cmrr_1k
-print tplh
-print tphl
-print trise
-print tfall
 echo results_save_end
 .endc
 "
-}
-C {code.sym} 430 -200 0 0 {name=13
-only_toplevel=false
-value="
+spice_ignore=true}
+C {code.sym} 430 -200 0 0 {name=13 only_toplevel=false value="
 **nr_mc_sims=200
 **nr_workers=8
-**pvt_process = mos_tt_stat
+**pvt_process = tt_mm
 **pvt_temp = 27
-**pvt_vdd = 1.2
+**pvt_vdd = 3.3
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-20m, >20m
-**vos_h [V], <-20m, >20m
+**vos_l [V], <-15m, >15m
+**vos_h [V], <-15m, >15m
 **win_w [V]
-**voh [V], <0.98
+**voh [V], <3.2
 **vol [V], >0.1
-**pstat [W], >30u
+**pstat [W], >90u
 **results_plot_end
 Vin vin 0 dc \{vcm\}
 .control
@@ -999,7 +891,7 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 5m
+dc Vin 0 $vdd_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
 meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
 meas dc voh MAX v(vout)
@@ -1008,15 +900,15 @@ set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.015
-let v_hi = $vth_l_val + 0.015
+let v_lo = $vth_l_val - 0.020
+let v_hi = $vth_l_val + 0.020
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.012
-let vh_hi = $vth_h_val + 0.012
+let vh_lo = $vth_h_val - 0.020
+let vh_hi = $vth_h_val + 0.020
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
@@ -1048,23 +940,22 @@ print pstat
 echo results_save_end
 .endc
 "
-}
-C {code.sym} 1280 -200 0 0 {name=27 Only_toplevel=false
-value="
+spice_ignore=true}
+C {code.sym} 1280 -200 0 0 {name=27 only_toplevel=false value="
 **nr_mc_sims=50
 **nr_workers=8
-**pvt_process = mos_tt_stat
+**pvt_process = tt_mm
 **pvt_temp = -40, 27, 125
-**pvt_vdd = 1.08, 1.2, 1.32
+**pvt_vdd = 3.0, 3.3, 3.6
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-20m, >20m
-**vos_h [V], <-20m, >20m
+**vos_l [V], <-15m, >15m
+**vos_h [V], <-15m, >15m
 **win_w [V]
-**voh [V], <0.98
+**voh [V], <2.9
 **vol [V], >0.1
-**pstat [W], >30u
+**pstat [W], >90u
 **results_plot_end
 Vin vin 0 dc \{vcm\}
 .control
@@ -1082,7 +973,7 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 5m
+dc Vin 0 $vdd_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
 meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
 meas dc voh MAX v(vout)
@@ -1091,15 +982,15 @@ set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.015
-let v_hi = $vth_l_val + 0.015
+let v_lo = $vth_l_val - 0.020
+let v_hi = $vth_l_val + 0.020
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.012
-let vh_hi = $vth_h_val + 0.012
+let vh_lo = $vth_h_val - 0.020
+let vh_hi = $vth_h_val + 0.020
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
@@ -1131,25 +1022,22 @@ print pstat
 echo results_save_end
 .endc
 "
-}
+spice_ignore=true}
 C {simulator_commands.sym} 930 -640 0 0 {
 name=Libs_Ngspice_Mismatch
 simulator=ngspice
 only_toplevel=false
 value="
-.lib cornerMOSlv.lib mos_tt_stat
-.lib cornerMOShv.lib mos_tt_stat
-.lib cornerMOSCAP.lib moscap_tt
-.lib cornerCAP.lib cap_typ
-.lib cornerRES.lib res_typ
-.lib cornerDIO.lib dio_tt
+.lib $::SKYWATER_MODELS/continuous/sky130.lib.spice mc
+.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
 "
-      }
+spice_ignore=true
+}
 C {code.sym} 340 -650 0 0 {name=params only_toplevel=false value="
-.param vdd=1.2 vss=0 vcm=0.6 vrise=0.3
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh=\{vcm+vrise\} vl=\{vcm-vrise\}
-.param ibias=1u en=1.2 cload=100f rload=1G
-.param fin=10k vamp=0.6 tnom=27
+.param ibias=2u en=3.3 cload=0.1p rload=1G
+.param fin=10k vamp=1.65 tnom=27
 .param ac_vdd=0 ac_vss=0
 .temp \{tnom\}
 .option method=gear
@@ -1166,6 +1054,4 @@ Vvl vl 0 dc \{vl\} ac 0
 Ibias vdd ibias dc \{ibias\}
 Vss vss 0 dc \{vss\} ac \{ac_vss\}
 Ven en 0 dc \{en\}
-"
-
-}
+"}

@@ -1,7 +1,7 @@
-Vin vin 0 pulse(1.09 1.11 50n 100p 100p 100n 200n)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 50p 250n
+tran 500p 5u
 meas tran trise TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 meas tran tfall TRIG v(vout) VAL=2.97 FALL=1 TARG v(vout) VAL=0.33 FALL=1
 print trise tfall

@@ -11,27 +11,28 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `trise (10-90%)` | <= 4.0 (Typ 2.0) | TBD | ns | PENDING |
-| `tfall (90-10%)` | <= 4.0 (Typ 2.0) | TBD | ns | PENDING |
+| `trise (10-90%)` | <= 4.0 (Typ 2.0) | `1.670` `[SIMULATED]` | ns | PASS |
+| `tfall (90-10%)` | <= 4.0 (Typ 2.0) | `1.374` `[SIMULATED]` | ns | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`10%–90%` between `0.33 V` and `2.97 V`, `CL = 0.1 pF`). Both `tR = 1.67 ns` and `tF = 1.37 ns` beat both the `2.0 ns` typical target and `4.0 ns` max spec.
 
 ## 3. Principal Code (`principal.spice`)
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -47,7 +48,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -56,10 +57,10 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-Vin vin 0 pulse(1.09 1.11 50n 100p 100p 100n 200n)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 50p 250n
+tran 500p 5u
 meas tran trise TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 meas tran tfall TRIG v(vout) VAL=2.97 FALL=1 TARG v(vout) VAL=0.33 FALL=1
 print trise tfall
@@ -78,8 +79,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -95,7 +97,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -105,10 +107,10 @@ C {devices/code_shown.sym} -220 80 0 0 {name=08_output_rise_fall_time
 only_toplevel=true
 format="tcleval( @value )"
 value="
-Vin vin 0 pulse(1.09 1.11 50n 100p 100p 100n 200n)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 50p 250n
+tran 500p 5u
 meas tran trise TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 meas tran tfall TRIG v(vout) VAL=2.97 FALL=1 TARG v(vout) VAL=0.33 FALL=1
 print trise tfall
@@ -123,4 +125,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/08_output_rise_fall_time.svg` and raw outputs to `raw/`.*
+![08_output_rise_fall_time](./figures/08_output_rise_fall_time.svg)
+
+- **Waveform Data:** [`raw/8.raw`](./raw/8.raw)
+- **Vector Plot:** [`figures/08_output_rise_fall_time.svg`](./figures/08_output_rise_fall_time.svg)

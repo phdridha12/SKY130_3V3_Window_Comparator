@@ -1,4 +1,4 @@
-Vin vin 0 pulse(1.05 1.15 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.95 1.05 1u 1n 1n 4u 8u)
 .control
 save all
 tran 500p 10u

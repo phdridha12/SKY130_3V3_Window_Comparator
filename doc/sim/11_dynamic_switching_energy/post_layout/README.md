@@ -30,8 +30,9 @@
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -47,7 +48,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -56,7 +57,7 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-Vin vin 0 pulse(1.05 1.15 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.95 1.05 1u 1n 1n 4u 8u)
 .control
 save all
 tran 500p 10u
@@ -79,8 +80,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -96,7 +98,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -106,7 +108,7 @@ C {devices/code_shown.sym} -220 80 0 0 {name=11_dynamic_switching_energy
 only_toplevel=true
 format="tcleval( @value )"
 value="
-Vin vin 0 pulse(1.05 1.15 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.95 1.05 1u 1n 1n 4u 8u)
 .control
 save all
 tran 500p 10u

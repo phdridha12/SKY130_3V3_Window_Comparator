@@ -11,28 +11,29 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `vth_l` | 1.100 +- 0.015 | TBD | V | PENDING |
-| `vth_h` | 2.200 +- 0.015 | TBD | V | PENDING |
-| `win_w` | 1.100 nominal | TBD | V | PENDING |
+| `vth_l` | 1.000 +- 0.015 | `0.99850` (`-1.50 mV` VOS) `[SIMULATED]` | V | PASS |
+| `vth_h` | 1.400 +- 0.015 | `1.40150` (`+1.50 mV` VOS) `[SIMULATED]` | V | PASS |
+| `win_w` | 0.400 nominal | `0.40300` (`+3.00 mV` err) `[SIMULATED]` | V | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` after Option 1 speed sizing + NMOS-input / PMOS-load `final_stage_ota` (`sky130A`, `continuous/sky130.lib.spice tt`, `VDD = 3.3 V`, `27 °C`, `vcm = 1.20 V`, `vrise = 0.20 V`, `1 mV` DC sweep step). Clean rail-to-rail window transfer (`VOH = 3.299985 V`, `VOL = 9.84 nV`) with `|VOS| = 1.50 mV` (10× below the `±15 mV` spec).
 
 ## 3. Principal Code (`principal.spice`)
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -48,7 +49,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -80,8 +81,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -97,7 +99,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -126,4 +128,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/01_dc_transfer_vos_sweep.svg` and raw outputs to `raw/`.*
+![01_dc_transfer_vos_sweep](./figures/01_dc_transfer_vos_sweep.svg)
+
+- **Waveform Data:** [`raw/1.raw`](./raw/1.raw)
+- **Vector Plot:** [`figures/01_dc_transfer_vos_sweep.svg`](./figures/01_dc_transfer_vos_sweep.svg)

@@ -3,7 +3,8 @@ Vin vin 0 dc {vcm}
 save all
 alter @ven[pulse] = [ 0 3.3 500n 1n 1n 2u 4u ]
 tran 1n 4u
-meas tran istby FIND -i(Vdd) AT=400n
+let idd = -i(Vdd)
+meas tran istby FIND idd AT=400n
 meas tran twake TRIG v(en) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 meas tran tdis TRIG v(en) VAL=1.65 FALL=1 TARG v(vout) VAL=1.65 FALL=1
 print istby twake tdis

@@ -31,8 +31,9 @@
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -48,7 +49,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -57,23 +58,22 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-* NOTE: Update @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5 to match your PEX extracted device path.
 Vin vin 0 dc {vl}
 .control
-save all @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+save all @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 op
-let gm_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
-let id_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
-let cgg_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
-let gds_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+let gm_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gds_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 let gmid_m1 = gm_m1 / id_m1
 let ft_m1 = gm_m1 / (2 * pi * cgg_m1)
 let av0_m1 = gm_m1 / gds_m1
 set p_op = $curplot
 dc Vin 0.75 2.80 20m
-let gm_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
-let id_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
-let cgg_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gm_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
 let gmid_sw = gm_sw / id_sw
 let ft_sw = gm_sw / (2 * pi * cgg_sw)
 print {$p_op}.gm_m1 {$p_op}.id_m1 {$p_op}.gmid_m1 {$p_op}.ft_m1 {$p_op}.av0_m1
@@ -92,8 +92,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -109,7 +110,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -119,23 +120,22 @@ C {devices/code_shown.sym} -220 80 0 0 {name=15_transistor_intrinsic_speed_ft_gm
 only_toplevel=true
 format="tcleval( @value )"
 value="
-* NOTE: Update @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5 to match your PEX extracted device path.
 Vin vin 0 dc {vl}
 .control
-save all @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+save all @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vds] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[vth] @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 op
-let gm_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
-let id_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
-let cgg_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
-let gds_m1 = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gds]
+let gm_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gds_m1 = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gds]
 let gmid_m1 = gm_m1 / id_m1
 let ft_m1 = gm_m1 / (2 * pi * cgg_m1)
 let av0_m1 = gm_m1 / gds_m1
 set p_op = $curplot
 dc Vin 0.75 2.80 20m
-let gm_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[gm]
-let id_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]
-let cgg_sw = @m.x1.xm1.msky130_fd_pr__nfet_g5v0d10v5[cgg]
+let gm_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[gm]
+let id_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[id]
+let cgg_sw = @m.x1.xm2.msky130_fd_pr__nfet_g5v0d10v5[cgg]
 let gmid_sw = gm_sw / id_sw
 let ft_sw = gm_sw / (2 * pi * cgg_sw)
 print {$p_op}.gm_m1 {$p_op}.id_m1 {$p_op}.gmid_m1 {$p_op}.ft_m1 {$p_op}.av0_m1

@@ -1,4 +1,4 @@
-Vin vin 0 pwl(0 1.00 50u 1.20 100u 1.00)
+Vin vin 0 pwl(0 0.90 50u 1.10 100u 0.90)
 .control
 save all
 tran 100n 100u

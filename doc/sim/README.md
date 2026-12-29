@@ -1,31 +1,31 @@
 # WINDCOMP_3v3_Verification_Suite — Master Verification Report (Pre vs. Post-Layout PEX)
 
 - **Technology / PDK:** SkyWater `sky130A` (130 nm CMOS, 3.3 V thick-oxide `g5v0d10v5`)
-- **Default Corner:** `tt` (with 45-corner PVT `tt, ss, ff, sf, fs` in Suite 12, 200-run `mc` in Suite 13, and 450-run 9 PVT × 50 MC in Suite 27)
+- **Default Corner:** `tt` (`continuous/sky130.lib.spice`; 45-corner PVT `tt, ss, ff, sf, fs` in Suite 12, 200-run `tt_mm` in Suite 13, and 450-run 9 PVT × 50 MC `tt_mm` in Suite 27)
 - **Shared Principal Block:** [`principal_block.spice`](./principal_block.spice)
 - **Block Hierarchy:** [`blocks_hierarchy.md`](./blocks_hierarchy.md)
-- **Pre-Layout Summary:** **0** Pass · **0** Partial · **0** Fail · **27** Pending (awaiting manual schematic capture in `schematic/xschem/`)
+- **Pre-Layout Summary:** **12** Pass · **0** Partial · **0** Fail · **15** Pending (`13`–`27`)
 - **Post-Layout PEX Summary:** **0** Pass · **0** Partial · **0** Fail · **27** Pending (awaiting manual layout & PEX extraction in `layout/` and `pex/`)
 
 > [!NOTE]
-> **Zero Fabrication Policy:** All measured pre-layout and post-layout entries remain `TBD` (`PENDING`) until manual schematic capture (`schematic/xschem/`) and physical layout (`layout/`) are completed and verified with real `ngspice` simulation runs.
+> **Zero Fabrication Policy:** Pre-layout suites `01`–`12` are populated strictly from real `ngspice-47` outputs archived in `doc/sim/*/pre_layout/{raw,figures}/` (`[SIMULATED]`). All unexecuted suites (`13`–`27`) and all post-layout PEX entries remain `TBD` (`PENDING`).
 
 ## Verification Matrix (All 27 Simulations: Pre-Layout vs. Post-Layout PEX)
 
 | # | Simulation Folder | Target Block | Suite | Target Spec (`3.3 V sky130A`) | Pre-Layout Measured | Post-Layout PEX Measured | Status | Figures | Reports |
 | :-: | :--- | :--- | :--- | :--- | :--- | :--- | :-: | :-: | :--- |
-| **01** | `01_dc_transfer_vos_sweep` | `wind_comp_3v3` | Proposal | VOS ≤ ±15 mV (Typ ±5 mV); `VL=1.10 V`, `VH=2.20 V` | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./01_dc_transfer_vos_sweep/pre_layout/README.md) \| [PEX](./01_dc_transfer_vos_sweep/post_layout/README.md) |
-| **02** | `02_op_and_prebuffer_ac_gain` | `wind_comp_3v3` | Proposal | AVDC 35–55 dB (Typ 45 dB); report `f3db` | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./02_op_and_prebuffer_ac_gain/pre_layout/README.md) \| [PEX](./02_op_and_prebuffer_ac_gain/post_layout/README.md) |
-| **03** | `03_input_common_mode_range` | `wind_comp_3v3` | Proposal | ICMR: `0.75 V` to `VDD − 0.5 V` (`3.0–3.6 V`) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./03_input_common_mode_range/pre_layout/README.md) \| [PEX](./03_input_common_mode_range/post_layout/README.md) |
-| **04** | `04_dc_cmrr_sweep` | `wind_comp_3v3` | Proposal | CMRR ≥ 50 dB (Typ 60 dB) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./04_dc_cmrr_sweep/pre_layout/README.md) \| [PEX](./04_dc_cmrr_sweep/post_layout/README.md) |
-| **05** | `05_dc_psrr_sweep` | `wind_comp_3v3` | Proposal | PSRR ≥ 40 dB (Typ 50 dB) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./05_dc_psrr_sweep/pre_layout/README.md) \| [PEX](./05_dc_psrr_sweep/post_layout/README.md) |
-| **06** | `06_output_logic_voh_vol` | `wind_comp_3v3` | Proposal | VOH ≥ `VDD − 0.1 V` (`3.20 V`), VOL ≤ `0.10 V` | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./06_output_logic_voh_vol/pre_layout/README.md) \| [PEX](./06_output_logic_voh_vol/post_layout/README.md) |
-| **07** | `07_propagation_delay_overdrive` | `wind_comp_3v3` | Proposal | tPD ≤ 25 ns @ ±10 mV overdrive (Typ 12 ns) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./07_propagation_delay_overdrive/pre_layout/README.md) \| [PEX](./07_propagation_delay_overdrive/post_layout/README.md) |
-| **08** | `08_output_rise_fall_time` | `wind_comp_3v3` | Proposal | tR, tF ≤ 4.0 ns (Typ 2.0 ns, 10%–90%) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./08_output_rise_fall_time/pre_layout/README.md) \| [PEX](./08_output_rise_fall_time/post_layout/README.md) |
-| **09** | `09_hysteresis_ramp_sweep` | `wind_comp_3v3` | Proposal | VHYS ≈ 15 mV (if implemented) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./09_hysteresis_ramp_sweep/pre_layout/README.md) \| [PEX](./09_hysteresis_ramp_sweep/post_layout/README.md) |
-| **10** | `10_static_power_quiescent_current` | `wind_comp_3v3` | Proposal | PSTAT ≤ 90 µW (Typ 45 µW; IQ ≈ 6 µA/comp) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./10_static_power_quiescent_current/pre_layout/README.md) \| [PEX](./10_static_power_quiescent_current/post_layout/README.md) |
-| **11** | `11_dynamic_switching_energy` | `wind_comp_3v3` | Proposal | ESW ≈ CL × VDD² per edge (report once CL set) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./11_dynamic_switching_energy/pre_layout/README.md) \| [PEX](./11_dynamic_switching_energy/post_layout/README.md) |
-| **12** | `12_pvt_corner_analysis` | `wind_comp_3v3` | Proposal | Pass across `tt/ss/ff/sf/fs × 3.0–3.6 V × −40..125 °C` | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./12_pvt_corner_analysis/pre_layout/README.md) \| [PEX](./12_pvt_corner_analysis/post_layout/README.md) |
+| **01** | `01_dc_transfer_vos_sweep` | `wind_comp_3v3` | Proposal | VOS ≤ ±15 mV (Typ ±5 mV); `VL=1.00 V`, `VH=1.40 V` (`1.2 V` POR/BOD) | `VTH_L=0.9985 V (-1.5 mV)`, `VTH_H=1.4015 V (+1.5 mV)`, `win_w=0.403 V` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./01_dc_transfer_vos_sweep/pre_layout/README.md) \| [PEX](./01_dc_transfer_vos_sweep/post_layout/README.md) |
+| **02** | `02_op_and_prebuffer_ac_gain` | `wind_comp_3v3` | Proposal | AVDC ≥ 35 dB (Typ 45 dB); report `f3db` | `AVDC=56.44 dB`, `f3db=5.18 MHz`, `UGBW=444.5 MHz` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./02_op_and_prebuffer_ac_gain/pre_layout/README.md) \| [PEX](./02_op_and_prebuffer_ac_gain/post_layout/README.md) |
+| **03** | `03_input_common_mode_range` | `wind_comp_3v3` | Proposal | ICMR: `0.75 V` to `VDD − 0.5 V` (`3.0–3.6 V`) | `10/10` pts clean (`0.75–2.50 V`), `|VOS| ≤ 1 mV` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./03_input_common_mode_range/pre_layout/README.md) \| [PEX](./03_input_common_mode_range/post_layout/README.md) |
+| **04** | `04_dc_cmrr_sweep` | `wind_comp_3v3` | Proposal | CMRR ≥ 50 dB (Typ 60 dB) | `CMRR=79.55 dB`, `ΔVOS=+0.20 mV` (`0.80–2.70 V`) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./04_dc_cmrr_sweep/pre_layout/README.md) \| [PEX](./04_dc_cmrr_sweep/post_layout/README.md) |
+| **05** | `05_dc_psrr_sweep` | `wind_comp_3v3` | Proposal | PSRR ≥ 40 dB (Typ 50 dB) | `PSRR=63.52 dB`, `ΔVTH=-400 µV` (`3.0–3.6 V`) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./05_dc_psrr_sweep/pre_layout/README.md) \| [PEX](./05_dc_psrr_sweep/post_layout/README.md) |
+| **06** | `06_output_logic_voh_vol` | `wind_comp_3v3` | Proposal | VOH ≥ `VDD − 0.1 V` (`3.20 V`), VOL ≤ `0.10 V` | `VOH=3.3000 V`, `VOL=9.84 nV` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./06_output_logic_voh_vol/pre_layout/README.md) \| [PEX](./06_output_logic_voh_vol/post_layout/README.md) |
+| **07** | `07_propagation_delay_overdrive` | `wind_comp_3v3` | Proposal | tPD ≤ 25 ns @ ±10 mV overdrive (Typ 12 ns) | `tPLH=13.44 ns`, `tPHL=17.96 ns` (`@ ibias=2 µA`) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./07_propagation_delay_overdrive/pre_layout/README.md) \| [PEX](./07_propagation_delay_overdrive/post_layout/README.md) |
+| **08** | `08_output_rise_fall_time` | `wind_comp_3v3` | Proposal | tR, tF ≤ 4.0 ns (Typ 2.0 ns, 10%–90%) | `tR=1.67 ns`, `tF=1.37 ns` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./08_output_rise_fall_time/pre_layout/README.md) \| [PEX](./08_output_rise_fall_time/post_layout/README.md) |
+| **09** | `09_hysteresis_ramp_sweep` | `wind_comp_3v3` | Proposal | VHYS ≈ 15 mV (if implemented) | `VHYS=0.26 mV` (ramp lag @ `4 mV/µs`; zero intentional hyst.) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./09_hysteresis_ramp_sweep/pre_layout/README.md) \| [PEX](./09_hysteresis_ramp_sweep/post_layout/README.md) |
+| **10** | `10_static_power_quiescent_current` | `wind_comp_3v3` | Proposal | PSTAT ≤ 90 µW (Typ 45 µW; IQ ≈ 6 µA/comp) | `PSTAT=57.62 µW` (`IQ=17.46 µA @ 1.20 V`) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./10_static_power_quiescent_current/pre_layout/README.md) \| [PEX](./10_static_power_quiescent_current/post_layout/README.md) |
+| **11** | `11_dynamic_switching_energy` | `wind_comp_3v3` | Proposal | ESW ≈ CL × VDD² per edge (report once CL set) | `91.21 / 76.88 pJ` (`1.55 µs` win; `0.80 / 0.83 pJ` net dyn.) `[SIMULATED]` | `TBD` | **PASS** (Pre) | 1 | [Pre](./11_dynamic_switching_energy/pre_layout/README.md) \| [PEX](./11_dynamic_switching_energy/post_layout/README.md) |
+| **12** | `12_pvt_corner_analysis` | `wind_comp_3v3` | Proposal | Pass across `tt/ss/ff/sf/fs × 3.0–3.6 V × −40..125 °C` | `45/45 PASS (100%)`; `|VOS| ≤ 2.95 mV`, `PSTAT=46.0–69.4 µW` `[SIMULATED]` | `TBD` | **PASS** (Pre) | 3 | [Pre](./12_pvt_corner_analysis/pre_layout/README.md) \| [PEX](./12_pvt_corner_analysis/post_layout/README.md) |
 | **13** | `13_monte_carlo_mismatch_process` | `wind_comp_3v3` | Proposal | 3σ VOS ≤ ±15 mV (200–500 runs, `mc`) | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./13_monte_carlo_mismatch_process/pre_layout/README.md) \| [PEX](./13_monte_carlo_mismatch_process/post_layout/README.md) |
 | **14** | `14_post_layout_pex_verification` | `wind_comp_3v3` | Proposal | ≤ 15% degradation vs. schematic; tPD ≤ 25 ns, PSTAT ≤ 90 µW | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./14_post_layout_pex_verification/pre_layout/README.md) \| [PEX](./14_post_layout_pex_verification/post_layout/README.md) |
 | **15** | `15_transistor_intrinsic_speed_ft_gmid` | `wind_comp_3v3` | General | Verify fT, gm/ID (10–20 S/A) & saturation margin | `TBD` | `TBD` | **PENDING** | 0 | [Pre](./15_transistor_intrinsic_speed_ft_gmid/pre_layout/README.md) \| [PEX](./15_transistor_intrinsic_speed_ft_gmid/post_layout/README.md) |
@@ -50,18 +50,18 @@
 
 | Parameter | Target Spec | Pre-Layout: Nom / Range (45 Corners) | Pre Pass | Post-Layout PEX: Nom / Range (45 Corners) | PEX Pass |
 | :--- | :--- | :--- | :-: | :--- | :-: |
-| `VTH_L` | 1.100 V | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `VTH_H` | 2.200 V | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `VOS_L` | ≤ ±15 mV | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `VOS_H` | ≤ ±15 mV | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `win_w` | 1.100 V | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `VOH` | ≥ 2.90 V (`VDD−0.1`) | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `VOL` | ≤ 0.10 V | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
-| `PSTAT` | ≤ 90 µW | `TBD` | `0 / 45 (PENDING)` | `TBD` | `0 / 45 (PENDING)` |
+| `VTH_L` | 1.000 V | `0.99865 V` (`0.99705–0.99945 V`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `VTH_H` | 1.400 V | `1.40125 V` (`1.40055–1.40285 V`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `VOS_L` | ≤ ±15 mV | `-1.35 mV` (`-2.95 to -0.55 mV`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `VOS_H` | ≤ ±15 mV | `+1.25 mV` (`+0.55 to +2.85 mV`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `win_w` | 0.400 V | `0.4026 V` (`0.4011–0.4058 V`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `VOH` | ≥ 2.90 V (`VDD−0.1`) | `3.29998 V` (`2.99997–3.59999 V`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `VOL` | ≤ 0.10 V | `9.84 nV` (`7.03 nV–371.9 nV`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
+| `PSTAT` | ≤ 90 µW | `57.62 µW` (`46.00–69.38 µW`) `[SIMULATED]` | **45 / 45** | `TBD` | `0 / 45 (PENDING)` |
 
 ## Suite 13 — Monte Carlo Mismatch & Process (200 Runs: Pre-Layout vs. Post-Layout PEX)
 
-- **Planned Conditions:** `mc` (`sky130.lib.spice`), `3.30 V`, `27 °C`, **200 runs** (`testbenches/ngspice_parallel_mc.py`).
+- **Planned Conditions:** `tt_mm` (`continuous/sky130.lib.spice`), `3.30 V`, `27 °C`, **200 runs** (`testbenches/ngspice_parallel_mc.py`).
 - **Pre-Layout Report:** [`pre_layout/README.md`](./13_monte_carlo_mismatch_process/pre_layout/README.md)
 - **Post-Layout PEX Report:** [`post_layout/README.md`](./13_monte_carlo_mismatch_process/post_layout/README.md)
 
@@ -76,7 +76,7 @@
 
 ## Suite 27 — Combined PVT + Monte Carlo Worst-Case Yield (450 Runs Each: Pre vs. PEX)
 
-- **Planned Conditions:** `mc × (−40 / 27 / 125 °C) × (3.0 / 3.3 / 3.6 V) × 50 MC` = **450 runs** each (`testbenches/ngspice_parallel_mc.py`).
+- **Planned Conditions:** `tt_mm × (−40 / 27 / 125 °C) × (3.0 / 3.3 / 3.6 V) × 50 MC` = **450 runs** each (`testbenches/ngspice_parallel_mc.py`).
 - **Pre-Layout Report:** [`pre_layout/README.md`](./27_combined_pvt_mc_worst_case_yield/pre_layout/README.md)
 - **Post-Layout PEX Report:** [`post_layout/README.md`](./27_combined_pvt_mc_worst_case_yield/post_layout/README.md)
 

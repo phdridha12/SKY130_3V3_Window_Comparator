@@ -1,75 +1,85 @@
-import os
-import subprocess
-from multiprocessing import Pool
-import re
-import csv
-import numpy as np
-import time
-from datetime import datetime
-import sys
+#!/usr/bin/env python3
+"""
+Parallel ngspice PVT & Monte Carlo Simulation Runner.
+
+Supports netlist directives:
+  **nr_workers   = 8
+  **nr_mc_sims   = 100
+  **max_failures = 50
+  **pvt_process  = mos_tt_mismatch, mos_ff_mismatch
+  **pvt_temp     = -40, 27, 125
+  **pvt_vdd      = 1.08, 1.2, 1.32
+  **pvt_param cl = 0.1p, 0.5p
+  **results_plot_begin
+  **dc_gain [dB], <40
+  **results_plot_end
+
+Quick examples:
+  python ngspice_pvt_mc.py simulations/tb.spice
+  python ngspice_pvt_mc.py simulations/tb.spice -n 20 -w 8 --seed 42
+  python ngspice_pvt_mc.py simulations/tb.spice --dry-run
+  python ngspice_pvt_mc.py simulations/tb.spice -s
+  python ngspice_pvt_mc.py simulations/tb.spice --no-plot
+"""
+
+from __future__ import annotations
+
 import argparse
-import matplotlib.pyplot as plt
-from matplotlib.ticker import FuncFormatter
+import csv
+import itertools
 import math
 import operator
+import os
 import random
-import itertools
+import re
+import subprocess
+import sys
+import time
 from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from multiprocessing import Pool
+from pathlib import Path
 
-# begin/end tags
-results_begin_tag = "results_save_begin"
-results_end_tag = "results_save_end"
-plot_begin_tag = "**results_plot_begin"
-plot_end_tag = "**results_plot_end"
-status_columns_suffix = "status"
-pass_string = "PASSED"
-fail_string = "FAILED"
-_failure_reason_col_global = None
+import numpy as np
 
-simulations_dir = "./simulations"
+# ---------------------------------------------------------------------------
+# Constants & Patterns
+# ---------------------------------------------------------------------------
+RESULTS_BEGIN_TAG = "results_save_begin"
+RESULTS_END_TAG = "results_save_end"
+PLOT_BEGIN_TAG = "**results_plot_begin"
+PLOT_END_TAG = "**results_plot_end"
 
-DEFAULT_MAX_FAILURES = 50  # per-task failure limit to break retry loop
+STATUS_SUFFIX = "status"
+PASS_STR = "PASSED"
+FAIL_STR = "FAILED"
+ROW_STATUS_COL = f"row_{STATUS_SUFFIX}"
+FAILURE_REASON_COL = f"failure_reason_{STATUS_SUFFIX}"
 
-LIB_LINE_PATTERN = re.compile(
+DEFAULT_WORKERS = 10
+DEFAULT_MC_SIMS = 100
+DEFAULT_MAX_FAILURES = 50
+
+LIB_LINE_RE = re.compile(
     r'^([ \t]*\.lib[ \t]+(?:"[^"]+"|\'[^\']+\'|\S+)[ \t]+)([^\s;*]+)(.*)$',
     re.MULTILINE | re.IGNORECASE,
 )
 
 SI_PREFIXES = {
-    -18: "a",
-    -15: "f",
-    -12: "p",
-    -9: "n",
-    -6: "µ",
-    -3: "m",
-    0: "",
-    3: "k",
-    6: "M",
-    9: "G",
-    12: "T",
-    15: "P",
+    -18: "a", -15: "f", -12: "p", -9: "n", -6: "µ", -3: "m",
+    0: "", 3: "k", 6: "M", 9: "G", 12: "T", 15: "P",
 }
 
-SI_PARSE_MULTIPLIERS = {
-    "a": 1e-18,
-    "f": 1e-15,
-    "p": 1e-12,
-    "n": 1e-9,
-    "u": 1e-6,
-    "µ": 1e-6,
-    "m": 1e-3,
-    "k": 1e3,
-    "K": 1e3,
-    "meg": 1e6,
-    "MEG": 1e6,
-    "M": 1e6,
-    "g": 1e9,
-    "G": 1e9,
-    "t": 1e12,
-    "T": 1e12,
+SI_MULTIPLIERS = {
+    "a": 1e-18, "f": 1e-15, "p": 1e-12, "n": 1e-9,
+    "u": 1e-6, "µ": 1e-6, "m": 1e-3,
+    "k": 1e3, "K": 1e3,
+    "meg": 1e6, "MEG": 1e6, "M": 1e6,
+    "g": 1e9, "G": 1e9, "t": 1e12, "T": 1e12,
 }
 
-FILTER_OPERATORS = {
+FILTER_OPS = {
     "<=": operator.le,
     ">=": operator.ge,
     "!=": operator.ne,
@@ -79,12 +89,63 @@ FILTER_OPERATORS = {
 }
 
 
-def is_status_column(col_name: str) -> bool:
-    return col_name.endswith(f"_{status_columns_suffix}")
+# ---------------------------------------------------------------------------
+# Data Models
+# ---------------------------------------------------------------------------
+@dataclass
+class PlotSpec:
+    name: str
+    unit: str = ""
+    rules: list[tuple[str, float]] = field(default_factory=list)
+
+
+@dataclass
+class PvtCorner:
+    label: str
+    safe_id: str
+    process: list[str] | None
+    process_disp: str
+    temp: str | None
+    temp_disp: str
+    vdd: str | None
+    vdd_disp: str
+    extra_params: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class WorkerTask:
+    task_id: int
+    target_runs: int
+    base_seed: int
+    base_netlist: str
+    netlist_name: str
+    sim_dir: Path
+    run_results_dir: Path
+    corner: PvtCorner
+    filter_rules: dict[str, list[tuple[str, float]]]
+    max_failures: int
+    retry_spec_fails: bool = False
+
+
+@dataclass
+class WorkerResult:
+    corner_label: str
+    part_file: Path
+    warnings: list[str]
+    skipped: int
+    skip_reasons: dict[str, int]
+    valid_count: int
+    target_runs: int
+
+
+# ---------------------------------------------------------------------------
+# SI Formatting & Parsing Helpers
+# ---------------------------------------------------------------------------
+def is_status_col(col_name: str) -> bool:
+    return col_name.endswith(f"_{STATUS_SUFFIX}")
 
 
 def get_si_scale(val: float) -> tuple[float, str, int]:
-    """Return (scale_factor, si_prefix, exponent) for a numeric magnitude."""
     abs_val = abs(val)
     if abs_val == 0 or not math.isfinite(abs_val):
         return 1.0, "", 0
@@ -94,7 +155,6 @@ def get_si_scale(val: float) -> tuple[float, str, int]:
 
 
 def format_si(val: float, unit: str = "") -> str:
-    """Format a float using SI prefixes without scientific notation."""
     if not math.isfinite(val):
         return str(val)
     if val == 0:
@@ -103,15 +163,8 @@ def format_si(val: float, unit: str = "") -> str:
     scale, prefix, exp = get_si_scale(val)
     scaled = val / scale
     abs_scaled = abs(scaled)
+    decimals = 1 if abs_scaled >= 100 else (2 if abs_scaled >= 10 else 3)
 
-    if abs_scaled >= 100:
-        decimals = 1
-    elif abs_scaled >= 10:
-        decimals = 2
-    else:
-        decimals = 3
-
-    # Handle rounding rollover (e.g., 999.96 k -> 1 M)
     if round(abs_scaled, decimals) >= 1000 and (exp + 3) in SI_PREFIXES:
         exp += 3
         scale = 10.0 ** exp
@@ -122,13 +175,11 @@ def format_si(val: float, unit: str = "") -> str:
     num_str = f"{scaled:.{decimals}f}".rstrip("0").rstrip(".")
     if num_str == "-0":
         num_str = "0"
-
     suffix = f"{prefix}{unit}"
     return f"{num_str} {suffix}" if suffix else num_str
 
 
 def parse_spice_float(val_str: str) -> float:
-    """Parse a float with optional SI/SPICE suffix (e.g., 8, -5m, 100u, 1M, 2meg, 1e-3)."""
     s = val_str.strip()
     m = re.match(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Zµ]*)$", s)
     if not m:
@@ -137,25 +188,33 @@ def parse_spice_float(val_str: str) -> float:
     suffix = m.group(2)
     if not suffix:
         return num
-    if suffix in SI_PARSE_MULTIPLIERS:
-        return num * SI_PARSE_MULTIPLIERS[suffix]
-    if suffix.lower() in SI_PARSE_MULTIPLIERS:
-        return num * SI_PARSE_MULTIPLIERS[suffix.lower()]
+    if suffix in SI_MULTIPLIERS:
+        return num * SI_MULTIPLIERS[suffix]
+    if suffix.lower() in SI_MULTIPLIERS:
+        return num * SI_MULTIPLIERS[suffix.lower()]
     raise ValueError(f"Unknown SI suffix {suffix!r} in threshold {val_str!r}")
 
 
-def parse_plot_line(line: str):
-    """
-    Parse a line inside **results_plot_begin ... **results_plot_end.
-    Supported examples:
-      **dc_gain
-      **dc_gain [dB]
-      **dc_gain,<8
-      **dc_gain [dB], <8
-      **dc_gain,<8 [dB]
-      **vcm_calc [V], <0.5, >1.3
-    Returns (var_name, unit, rules) where rules is [(op_str, threshold_float), ...].
-    """
+def parse_csv_tokens(raw_str: str) -> list[str]:
+    return [tok.strip() for tok in raw_str.split(",") if tok.strip()]
+
+
+def _to_float_or_nan(val) -> float:
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return float("nan")
+
+
+# ---------------------------------------------------------------------------
+# Netlist Directive Parsing
+# ---------------------------------------------------------------------------
+def parse_int_directive(netlist_text: str, name: str, default: int) -> tuple[int, bool]:
+    m = re.search(rf"^[ \t]*\*\*{re.escape(name)}[ \t]*=[ \t]*(\d+)[ \t]*$", netlist_text, re.MULTILINE)
+    return (int(m.group(1)), True) if m else (default, False)
+
+
+def parse_plot_line(line: str) -> PlotSpec | None:
     entry = re.sub(r"^\s*\*\*", "", line).strip()
     if not entry:
         return None
@@ -174,83 +233,40 @@ def parse_plot_line(line: str):
     if not unit:
         m_space = re.match(r"^(.*?)\s+\[([^\]]+)\]\s*$", var_name)
         if m_space:
-            var_name = m_space.group(1).strip()
-            unit = m_space.group(2).strip()
+            var_name, unit = m_space.group(1).strip(), m_space.group(2).strip()
         elif not var_name.startswith("@"):
             m_tight = re.match(r"^([^\[\]]+)\[([^\]]+)\]$", var_name)
             if m_tight:
-                var_name = m_tight.group(1).strip()
-                unit = m_tight.group(2).strip()
+                var_name, unit = m_tight.group(1).strip(), m_tight.group(2).strip()
 
-    rules = []
+    rules: list[tuple[str, float]] = []
     for cond in parts[1:]:
-        cond_match = re.match(r"^(<=|>=|!=|==|<|>)\s*(.+)$", cond)
-        if not cond_match:
+        m = re.match(r"^(<=|>=|!=|==|<|>)\s*(.+)$", cond)
+        if not m:
             raise ValueError(f"Invalid filter condition {cond!r} on line {line!r}")
-        rules.append((cond_match.group(1), parse_spice_float(cond_match.group(2))))
+        rules.append((m.group(1), parse_spice_float(m.group(2))))
 
-    return var_name, unit, rules
+    return PlotSpec(name=var_name, unit=unit, rules=rules)
 
 
-def parse_plot_config(netlist_text: str) -> tuple[list[tuple[str, str]], dict]:
-    """Parse **results_plot_begin ... **results_plot_end block from netlist."""
-    pattern = re.compile(
-        rf"{re.escape(plot_begin_tag)}(.*?){re.escape(plot_end_tag)}",
-        re.DOTALL,
-    )
+def parse_plot_config(netlist_text: str) -> tuple[list[PlotSpec], dict[str, list[tuple[str, float]]]]:
+    pattern = re.compile(rf"{re.escape(PLOT_BEGIN_TAG)}(.*?){re.escape(PLOT_END_TAG)}", re.DOTALL)
     match = pattern.search(netlist_text)
-    results_plot_list = []
-    filter_rules = {}
+    specs: list[PlotSpec] = []
+    filter_rules: dict[str, list[tuple[str, float]]] = {}
     if match:
-        block = match.group(1)
-        for line in block.strip().splitlines():
-            parsed = parse_plot_line(line)
-            if not parsed:
+        for line in match.group(1).strip().splitlines():
+            spec = parse_plot_line(line)
+            if not spec:
                 continue
-            var_name, unit, rules = parsed
-            results_plot_list.append((var_name, unit))
-            if rules:
-                filter_rules.setdefault(var_name, []).extend(rules)
-    return results_plot_list, filter_rules
-
-
-def check_reject_rules(result: dict, filter_rules: dict) -> str | None:
-    """Populate per-parameter *_status entries and return failure/skip reason string, else None."""
-    ret_value = []
-    if not filter_rules:
-        return None
-
-    lower_map = {k.lower(): v for k, v in result.items()}
-    for var_name, rules in filter_rules.items():
-        if is_status_column(var_name):
-            continue
-        if var_name in result:
-            val = result[var_name]
-        elif var_name.lower() in lower_map:
-            val = lower_map[var_name.lower()]
-        else:
-            return f"{var_name} missing; skip-not"
-
-        if val is None or not math.isfinite(val):
-            return f"{var_name} non-finite; skip-not"
-
-        status_col = f"{var_name}_{status_columns_suffix}"
-        result[status_col] = pass_string
-        for op_str, thresh in rules:
-            if FILTER_OPERATORS[op_str](val, thresh):
-                result[status_col] = fail_string
-                ret_value.append(f"{var_name} = {val} {op_str} {thresh:g} {fail_string}")
-                break
-
-    return " | ".join(ret_value) if ret_value else None
-
-
-def parse_csv_tokens(raw_str: str) -> list[str]:
-    return [tok.strip() for tok in raw_str.split(",") if tok.strip()]
+            specs.append(spec)
+            if spec.rules:
+                filter_rules.setdefault(spec.name, []).extend(spec.rules)
+    return specs, filter_rules
 
 
 def detect_default_process(netlist_text: str) -> str:
-    m = LIB_LINE_PATTERN.search(netlist_text)
+    m = LIB_LINE_RE.search(netlist_text)
     return m.group(2).strip() if m else "nominal"
 
 
@@ -259,9 +275,7 @@ def detect_default_temp(netlist_text: str) -> str:
     if m:
         return m.group(1).strip()
     m = re.search(r"^[ \t]*\.options?\b[^\r\n]*\btemp\s*=\s*(\S+)", netlist_text, re.MULTILINE | re.IGNORECASE)
-    if m:
-        return m.group(1).strip()
-    return "27"
+    return m.group(1).strip() if m else "27"
 
 
 def detect_default_vdd(netlist_text: str) -> str:
@@ -278,52 +292,27 @@ def detect_default_vdd(netlist_text: str) -> str:
         netlist_text,
         re.MULTILINE | re.IGNORECASE,
     )
-    if sm:
-        return sm.group(1).strip()
-    return "nominal"
+    return sm.group(1).strip() if sm else "nominal"
 
 
-def parse_pvt_config(netlist_text: str) -> tuple[list[dict], list[str], bool]:
-    """
-    Parse optional PVT directives from netlist comments:
-      **pvt_process = tt, ff, ss, sf, fs
-      (or multiple **pvt_process lines for multi-lib PDKs like IHP:)
-      **pvt_process = mos_tt_mismatch, mos_ff_mismatch
-      **pvt_process = res_wc_mismatch, res_typ_mismatch
-      **pvt_temp    = -40, 27, 125
-      **pvt_vdd     = 1.62, 1.8, 1.98
-      **pvt_param cl = 0.1p, 0.5p
-      **pvt_param ibias = 2u, 2.5u, 3u
-    Returns (pvt_combos, extra_param_names, pvt_enabled).
-    """
+def parse_pvt_config(netlist_text: str) -> tuple[list[PvtCorner], list[str], bool]:
     pvt_enabled = False
 
     process_groups: list[list[str]] = []
-    for m_proc in re.finditer(
-        r"^[ \t]*\*\*pvt_process[ \t]*=[ \t]*(.+)$",
-        netlist_text,
-        re.MULTILINE | re.IGNORECASE,
-    ):
-        tokens = parse_csv_tokens(m_proc.group(1))
+    for m in re.finditer(r"^[ \t]*\*\*pvt_process[ \t]*=[ \t]*(.+)$", netlist_text, re.MULTILINE | re.IGNORECASE):
+        tokens = parse_csv_tokens(m.group(1))
         if tokens:
             process_groups.append(tokens)
             pvt_enabled = True
-
     process_product = list(itertools.product(*process_groups)) if process_groups else [None]
 
     m_temp = re.search(r"^[ \t]*\*\*pvt_temp[ \t]*=[ \t]*(.+)$", netlist_text, re.MULTILINE | re.IGNORECASE)
-    if m_temp:
-        temps = parse_csv_tokens(m_temp.group(1))
-        pvt_enabled = True
-    else:
-        temps = [None]
+    temps = parse_csv_tokens(m_temp.group(1)) if m_temp else [None]
+    pvt_enabled = pvt_enabled or bool(m_temp)
 
     m_vdd = re.search(r"^[ \t]*\*\*pvt_vdd[ \t]*=[ \t]*(.+)$", netlist_text, re.MULTILINE | re.IGNORECASE)
-    if m_vdd:
-        vdds = parse_csv_tokens(m_vdd.group(1))
-        pvt_enabled = True
-    else:
-        vdds = [None]
+    vdds = parse_csv_tokens(m_vdd.group(1)) if m_vdd else [None]
+    pvt_enabled = pvt_enabled or bool(m_vdd)
 
     extra_params: dict[str, list[str]] = {}
     for mp in re.finditer(
@@ -331,10 +320,9 @@ def parse_pvt_config(netlist_text: str) -> tuple[list[dict], list[str], bool]:
         netlist_text,
         re.MULTILINE | re.IGNORECASE,
     ):
-        pname = mp.group(1).strip()
         pvals = parse_csv_tokens(mp.group(2))
         if pvals:
-            extra_params[pname] = pvals
+            extra_params[mp.group(1).strip()] = pvals
             pvt_enabled = True
 
     default_proc = detect_default_process(netlist_text)
@@ -344,7 +332,7 @@ def parse_pvt_config(netlist_text: str) -> tuple[list[dict], list[str], bool]:
     extra_names = list(extra_params.keys())
     extra_product = list(itertools.product(*(extra_params[k] for k in extra_names))) if extra_names else [()]
 
-    combos = []
+    corners: list[PvtCorner] = []
     for proc_tuple, temp, vdd, extras in itertools.product(process_product, temps, vdds, extra_product):
         extra_dict = dict(zip(extra_names, extras))
         proc_list = list(proc_tuple) if proc_tuple is not None else None
@@ -354,174 +342,124 @@ def parse_pvt_config(netlist_text: str) -> tuple[list[dict], list[str], bool]:
 
         label_parts = [proc_disp, f"{temp_disp}C"]
         if vdd is not None or default_vdd != "nominal":
-            label_parts.append(f"{vdd_disp}V" if not str(vdd_disp).lower().endswith("v") else str(vdd_disp))
-        for k, v in extra_dict.items():
-            label_parts.append(f"{k}={v}")
+            label_parts.append(str(vdd_disp) if str(vdd_disp).lower().endswith("v") else f"{vdd_disp}V")
+        label_parts.extend(f"{k}={v}" for k, v in extra_dict.items())
 
         label = "_".join(label_parts)
         safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", label)
-        combos.append({
-            "label": label,
-            "safe_id": safe_id,
-            "process": proc_list,
-            "process_disp": proc_disp,
-            "temp": temp,
-            "temp_disp": temp_disp,
-            "vdd": vdd,
-            "vdd_disp": vdd_disp,
-            "extra_params": extra_dict,
-        })
+        corners.append(
+            PvtCorner(
+                label=label,
+                safe_id=safe_id,
+                process=proc_list,
+                process_disp=proc_disp,
+                temp=temp,
+                temp_disp=temp_disp,
+                vdd=vdd,
+                vdd_disp=vdd_disp,
+                extra_params=extra_dict,
+            )
+        )
 
-    return combos, extra_names, pvt_enabled
+    return corners, extra_names, pvt_enabled
 
 
-def corners_share_prefix(target_corner: str, existing_corner: str) -> bool:
-    """
-    Return True if target_corner shares the same leading corner prefix as existing_corner.
-      - mos_ff_mismatch vs mos_tt     -> True  (both start with 'mos_')
-      - res_wc_mismatch vs res_typ    -> True  (both start with 'res_')
-      - tt_mm           vs tt         -> True  (token 'tt' matches 'tt')
-      - mosff           vs mostt      -> True  (undelimited common prefix len >= 3)
-      - ff_mm           vs fast_cell  -> False ('ff' != 'fast')
-      - res_wc          vs ref_typ    -> False ('res' != 'ref')
-    """
-    t = target_corner.strip().lower()
-    e = existing_corner.strip().lower()
+# ---------------------------------------------------------------------------
+# Netlist Patching (Process, Temp, VDD, Params, Control Loop)
+# ---------------------------------------------------------------------------
+def corners_share_prefix(target: str, existing: str) -> bool:
+    t, e = target.strip().lower(), existing.strip().lower()
     if not t or not e:
         return False
     if t == e:
         return True
-
     t_parts = re.split(r"[_-]", t, maxsplit=1)
     e_parts = re.split(r"[_-]", e, maxsplit=1)
     if len(t_parts) > 1 or len(e_parts) > 1:
         return bool(t_parts[0]) and t_parts[0] == e_parts[0]
-
     return len(os.path.commonprefix([t, e])) >= 3
 
 
-def patch_process_corners(netlist_text: str, corners: str | list[str]) -> tuple[str, list[str]]:
-    """
-    Patch one or more process corners into the netlist's .lib statements:
-      - If only 1 .lib exists, patch it directly.
-      - If multiple .lib statements exist, for each corner update all .lib lines whose
-        existing corner shares the same starting prefix; if none match, update the first .lib.
-    Returns (patched_netlist, warnings).
-    """
-    if isinstance(corners, str):
-        corner_list = [corners]
-    elif corners:
-        corner_list = [c for c in corners if c]
-    else:
+def patch_process_corners(netlist_text: str, corners: list[str] | None) -> tuple[str, list[str]]:
+    if not corners:
         return netlist_text, []
-
-    if not corner_list:
-        return netlist_text, []
-
-    matches = list(LIB_LINE_PATTERN.finditer(netlist_text))
+    matches = list(LIB_LINE_RE.finditer(netlist_text))
     if not matches:
-        return netlist_text, [
-            f"No .lib line found to apply process corner(s) {', '.join(corner_list)}"
-        ]
+        return netlist_text, [f"No .lib line found to apply process corner(s) {', '.join(corners)}"]
 
-    original_corners = [m.group(2) for m in matches]
+    orig_corners = [m.group(2) for m in matches]
     replacements: dict[int, str] = {}
     warnings: list[str] = []
 
-    for corner in corner_list:
+    for corner in corners:
         if len(matches) == 1:
-            target_indices = [0]
+            targets = [0]
         else:
-            target_indices = [
-                idx for idx, orig in enumerate(original_corners)
-                if corners_share_prefix(corner, orig)
-            ]
-            if not target_indices:
-                target_indices = [0]
+            targets = [i for i, orig in enumerate(orig_corners) if corners_share_prefix(corner, orig)]
+            if not targets:
+                targets = [0]
                 if 0 in replacements:
                     warnings.append(
                         f"Process corner '{corner}' matched no .lib prefix; "
                         f"falling back to first .lib (overwriting '{replacements[0]}')"
                     )
-
-        for idx in target_indices:
+        for idx in targets:
             replacements[idx] = corner
 
-    out_parts = []
+    parts: list[str] = []
     last_end = 0
     for idx, m in enumerate(matches):
-        out_parts.append(netlist_text[last_end:m.start()])
-        if idx in replacements:
-            out_parts.append(f"{m.group(1)}{replacements[idx]}{m.group(3)}")
-        else:
-            out_parts.append(m.group(0))
+        parts.append(netlist_text[last_end:m.start()])
+        parts.append(f"{m.group(1)}{replacements[idx]}{m.group(3)}" if idx in replacements else m.group(0))
         last_end = m.end()
-    out_parts.append(netlist_text[last_end:])
-
-    return "".join(out_parts), warnings
+    parts.append(netlist_text[last_end:])
+    return "".join(parts), warnings
 
 
 def patch_temperature(netlist_text: str, temp_str: str) -> str:
-    patched = re.sub(
-        r"^[ \t]*\.temp\b[^\r\n]*\r?\n?",
-        "",
-        netlist_text,
-        flags=re.MULTILINE | re.IGNORECASE,
-    )
-
-    def strip_opt_temp(m):
-        return re.sub(r"\btemp\s*=\s*\S+", "", m.group(0), flags=re.IGNORECASE)
-
+    patched = re.sub(r"^[ \t]*\.temp\b[^\r\n]*\r?\n?", "", netlist_text, flags=re.MULTILINE | re.IGNORECASE)
     patched = re.sub(
         r"^[ \t]*\.options?\b[^\r\n]*$",
-        strip_opt_temp,
+        lambda m: re.sub(r"\btemp\s*=\s*\S+", "", m.group(0), flags=re.IGNORECASE),
         patched,
         flags=re.MULTILINE | re.IGNORECASE,
     )
-
-    ctrl_m = re.search(r"^[ \t]*\.control\b", patched, re.MULTILINE | re.IGNORECASE)
-    if ctrl_m:
-        return patched[:ctrl_m.start()] + f".temp {temp_str}\n" + patched[ctrl_m.start():]
-    end_m = re.search(r"^[ \t]*\.end\b", patched, re.MULTILINE | re.IGNORECASE)
-    if end_m:
-        return patched[:end_m.start()] + f".temp {temp_str}\n" + patched[end_m.start():]
+    for anchor in (r"^[ \t]*\.control\b", r"^[ \t]*\.end\b"):
+        m = re.search(anchor, patched, re.MULTILINE | re.IGNORECASE)
+        if m:
+            return patched[:m.start()] + f".temp {temp_str}\n" + patched[m.start():]
     return patched + f"\n.temp {temp_str}\n"
 
 
 def patch_param_or_source(netlist_text: str, name: str, val_str: str, allow_add_param: bool = True) -> tuple[str, str]:
-    """
-    Update a .param assignment (supports + continuations) or an independent V/I source named `name`.
-    Returns (patched_netlist, mode_used).
-    """
-    param_found = False
+    found = False
 
-    def replace_in_param(m):
-        nonlocal param_found
-        block = m.group(0)
+    def _replace_param(m: re.Match) -> str:
+        nonlocal found
         new_block, cnt = re.subn(
             rf"(\b{re.escape(name)}\s*=\s*)(\{{[^}}]*\}}|\S+)",
             lambda mm: mm.group(1) + val_str,
-            block,
+            m.group(0),
             flags=re.IGNORECASE,
         )
-        if cnt > 0:
-            param_found = True
+        if cnt:
+            found = True
         return new_block
 
     patched = re.sub(
         r"^[ \t]*\.param\b[^\r\n]*(?:\r?\n[ \t]*\+[^\r\n]*)*",
-        replace_in_param,
+        _replace_param,
         netlist_text,
         flags=re.MULTILINE | re.IGNORECASE,
     )
-    if param_found:
+    if found:
         return patched, "param"
 
-    src_pattern = re.compile(
+    src_m = re.search(
         rf"^([ \t]*{re.escape(name)}[ \t]+\S+[ \t]+\S+[ \t]+)(.*)$",
+        netlist_text,
         re.MULTILINE | re.IGNORECASE,
     )
-    src_m = src_pattern.search(netlist_text)
     if src_m and name[0].lower() in ("v", "i"):
         prefix, rest = src_m.group(1), src_m.group(2)
         dc_m = re.search(r"(\bdc[ \t]+)(\{[^}]*\}|\S+)", rest, re.IGNORECASE)
@@ -532,79 +470,58 @@ def patch_param_or_source(netlist_text: str, name: str, val_str: str, allow_add_
             if first_m and first_m.group(1).lower() not in ("ac", "pulse", "sin", "pwl", "exp", "sffm"):
                 new_rest = val_str + first_m.group(2)
             else:
-                new_rest = f"dc {val_str} " + rest
-        patched = netlist_text[:src_m.start()] + prefix + new_rest + netlist_text[src_m.end():]
-        return patched, "source"
+                new_rest = f"dc {val_str} {rest}"
+        return netlist_text[:src_m.start()] + prefix + new_rest + netlist_text[src_m.end():], "source"
 
     if allow_add_param:
         ctrl_m = re.search(r"^[ \t]*\.control\b", netlist_text, re.MULTILINE | re.IGNORECASE)
-        insert_pos = ctrl_m.start() if ctrl_m else len(netlist_text)
-        patched = netlist_text[:insert_pos] + f".param {name}={val_str}\n" + netlist_text[insert_pos:]
-        return patched, "added_param"
+        pos = ctrl_m.start() if ctrl_m else len(netlist_text)
+        return netlist_text[:pos] + f".param {name}={val_str}\n" + netlist_text[pos:], "added_param"
 
     return netlist_text, "not_found"
 
 
-def apply_pvt_to_netlist(base_netlist: str, pvt_cfg: dict) -> tuple[str, list[str]]:
-    """Apply process, temperature, vdd, and extra_params overrides to a copy of the netlist."""
+def apply_pvt_to_netlist(base_netlist: str, corner: PvtCorner) -> tuple[str, list[str]]:
     patched = base_netlist
-    warnings = []
+    warnings: list[str] = []
 
-    if pvt_cfg["process"] is not None:
-        patched, proc_warnings = patch_process_corners(patched, pvt_cfg["process"])
-        warnings.extend(proc_warnings)
+    if corner.process is not None:
+        patched, proc_warn = patch_process_corners(patched, corner.process)
+        warnings.extend(proc_warn)
 
-    if pvt_cfg["temp"] is not None:
-        patched = patch_temperature(patched, pvt_cfg["temp"])
+    if corner.temp is not None:
+        patched = patch_temperature(patched, corner.temp)
 
-    if pvt_cfg["vdd"] is not None:
-        patched, mode = patch_param_or_source(patched, "vdd", pvt_cfg["vdd"], allow_add_param=False)
+    if corner.vdd is not None:
+        patched, mode = patch_param_or_source(patched, "vdd", corner.vdd, allow_add_param=False)
         if mode == "not_found":
             warnings.append(
-                f"Could not find '.param vdd=...' or 'VDD <n+> <n-> <val>' source for pvt_vdd={pvt_cfg['vdd']}"
+                f"Could not find '.param vdd=...' or 'VDD <n+> <n-> <val>' source for pvt_vdd={corner.vdd}"
             )
 
-    for pname, pval in pvt_cfg["extra_params"].items():
+    for pname, pval in corner.extra_params.items():
         patched, _ = patch_param_or_source(patched, pname, pval, allow_add_param=True)
 
     return patched, warnings
 
 
-def chunk_counts(total: int, n_chunks: int) -> list[int]:
-    """Split `total` runs as evenly as possible into `n_chunks` non-zero counts."""
-    n_chunks = max(1, min(total, n_chunks))
-    base, rem = divmod(total, n_chunks)
-    return [base + (1 if i < rem else 0) for i in range(n_chunks)]
-
-
-def is_valid_param_name(name: str) -> bool:
-    """Rejects ngspice control commands (e.g., 'let x', 'meas ac ...') while allowing SPICE vars."""
-    if not name:
-        return False
-    outside_brackets = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", name)
-    return not re.search(r"\s", outside_brackets)
-
-
 def build_worker_netlist(base_netlist: str, num_runs: int, seed: int) -> tuple[str, str]:
-    """Wraps the .control block containing results_save_begin in a native ngspice repeat loop."""
-    ctrl_pattern = re.compile(
-        rf"(\.control\b)((?:(?!\.endc\b).)*?{re.escape(results_begin_tag)}.*?)(\.endc\b)",
+    ctrl_re = re.compile(
+        rf"(\.control\b)((?:(?!\.endc\b).)*?{re.escape(RESULTS_BEGIN_TAG)}.*?)(\.endc\b)",
         re.IGNORECASE | re.DOTALL,
     )
-    match = ctrl_pattern.search(base_netlist)
+    match = ctrl_re.search(base_netlist)
     if not match:
         raise ValueError(
-            f"No '.control ... .endc' block containing '{results_begin_tag}' found in the netlist. "
-            "A .control block is required to loop Monte Carlo / PVT runs inside ngspice."
+            f"No '.control ... .endc' block containing '{RESULTS_BEGIN_TAG}' found in the netlist."
         )
 
-    ctrl_body = match.group(2)
-    ctrl_body = re.sub(
+    body = re.sub(
         r"^[ \t]*(?:quit|exit)(?:[ \t]+\d+)?[ \t]*\r?\n?",
         "",
-        ctrl_body,
+        match.group(2),
         flags=re.MULTILINE | re.IGNORECASE,
-    )
+    ).strip()
 
     looped_control = (
         f"{match.group(1)}\n"
@@ -612,719 +529,304 @@ def build_worker_netlist(base_netlist: str, num_runs: int, seed: int) -> tuple[s
         f"setseed {seed}\n"
         f"repeat {num_runs}\n"
         f"    reset\n"
-        f"{ctrl_body.strip()}\n"
+        f"{body}\n"
         f"    destroy all\n"
         f"end\n"
         f"quit\n"
         f"{match.group(3)}"
     )
-
-    full_netlist = base_netlist[:match.start()] + looped_control + base_netlist[match.end():]
-    return full_netlist, looped_control
+    return base_netlist[:match.start()] + looped_control + base_netlist[match.end():], looped_control
 
 
-def run_worker(args):
-    (
-        task_id,
-        target_runs,
-        base_seed,
-        base_netlist,
-        netlist_name,
-        run_results_dir,
-        pvt_cfg,
-        worker_filter_rules,
-        worker_max_failures,
-    ) = args
+# ---------------------------------------------------------------------------
+# Spec Evaluation & Worker Execution
+# ---------------------------------------------------------------------------
+def is_valid_param_name(name: str) -> bool:
+    if not name:
+        return False
+    outside = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", name)
+    return not re.search(r"\s", outside)
 
-    rng = random.Random(base_seed + task_id * 1000003)
-    pvt_label = pvt_cfg["label"]
-    pvt_safe = pvt_cfg["safe_id"]
 
-    worker_netlist_file = os.path.join(run_results_dir, f"../../{netlist_name}_{pvt_safe}_task_{task_id}.spice")
-    result_file = os.path.join(run_results_dir, f"{netlist_name}_{pvt_safe}_task_{task_id}_results.txt")
-    worker_debug_file = os.path.join(run_results_dir, f"{netlist_name}_{pvt_safe}_task_{task_id}_ngspice_error.log")
+def evaluate_spec_rules(
+    result: dict,
+    filter_rules: dict[str, list[tuple[str, float]]],
+) -> tuple[str | None, str | None]:
+    """
+    Evaluate all filter_rules on a parsed simulation result dict.
+    Populates `<metric>_status`, `row_status`, and `failure_reason_status`.
 
-    block_pattern = re.compile(
-        rf"^[ \t]*{re.escape(results_begin_tag)}[ \t]*\r?\n(.*?)^[ \t]*{re.escape(results_end_tag)}[ \t]*$",
+    Returns:
+      (hard_skip_reason, spec_fail_reason)
+      - hard_skip_reason is set if a required metric is missing or non-finite (should retry).
+      - spec_fail_reason is set if one or more spec thresholds failed.
+    """
+    if not filter_rules:
+        return None, None
+
+    lower_map = {k.lower(): v for k, v in result.items()}
+    failures: list[str] = []
+
+    for var_name, rules in filter_rules.items():
+        if is_status_col(var_name):
+            continue
+        if var_name in result:
+            val = result[var_name]
+        elif var_name.lower() in lower_map:
+            val = lower_map[var_name.lower()]
+        else:
+            return f"{var_name}_missing", None
+
+        if val is None or not math.isfinite(val):
+            return f"{var_name}_non_finite", None
+
+        col = f"{var_name}_{STATUS_SUFFIX}"
+        result[col] = PASS_STR
+        for op_str, thresh in rules:
+            if FILTER_OPS[op_str](val, thresh):
+                result[col] = FAIL_STR
+                failures.append(f"{var_name} = {val:g} {op_str} {thresh:g}")
+                break
+
+    if failures:
+        reason = " | ".join(failures)
+        result[ROW_STATUS_COL] = FAIL_STR
+        result[FAILURE_REASON_COL] = reason
+        return None, reason
+
+    result[ROW_STATUS_COL] = PASS_STR
+    result[FAILURE_REASON_COL] = ""
+    return None, None
+
+
+def chunk_counts(total: int, n_chunks: int) -> list[int]:
+    n_chunks = max(1, min(total, n_chunks))
+    base, rem = divmod(total, n_chunks)
+    return [base + (1 if i < rem else 0) for i in range(n_chunks)]
+
+
+def run_worker(task: WorkerTask) -> WorkerResult:
+    rng = random.Random(task.base_seed + task.task_id * 1_000_003)
+    corner = task.corner
+    tag = f"{task.netlist_name}_{corner.safe_id}_task_{task.task_id}"
+
+    worker_spice = task.sim_dir / f"{tag}.spice"
+    part_csv = task.run_results_dir / f"{tag}_results.csv"
+    debug_log = task.run_results_dir / f"{tag}_ngspice_error.log"
+
+    env = os.environ.copy()
+    env.setdefault("OMP_NUM_THREADS", "1")
+    if (task.sim_dir / ".spiceinit").is_file():
+        env["SPICE_USERINIT_DIR"] = str(task.sim_dir)
+
+    block_re = re.compile(
+        rf"^[ \t]*{re.escape(RESULTS_BEGIN_TAG)}[ \t]*\r?\n(.*?)^[ \t]*{re.escape(RESULTS_END_TAG)}[ \t]*$",
         re.DOTALL | re.MULTILINE,
     )
 
-    pvt_netlist, pvt_warnings = apply_pvt_to_netlist(base_netlist, pvt_cfg)
+    pvt_netlist, pvt_warnings = apply_pvt_to_netlist(task.base_netlist, corner)
+    warnings = [f"Task {task.task_id} ({corner.label}) | Warning: {w}" for w in pvt_warnings]
 
-    parse_errors = [f"Task {task_id} ({pvt_label}) | Warning: {w}" for w in pvt_warnings]
-    last_ngspice_output = ""
-    last_looped_control = ""
-    last_seed = 0
-    worker_has_error = bool(pvt_warnings)
-    valid_rows = []
-    fieldnames = []
+    valid_rows: list[dict] = []
+    fieldnames: list[str] = []
     fail_count = 0
-    skip_reasons = Counter()
+    skip_reasons: Counter = Counter()
+    has_error = bool(pvt_warnings)
+    last_output = ""
+    last_control = ""
+    last_seed = 0
     batch_nr = 0
     prev_rejected_sig = None
 
     try:
-        while len(valid_rows) < target_runs and fail_count < worker_max_failures:
-            needed = target_runs - len(valid_rows)
+        while len(valid_rows) < task.target_runs and fail_count < task.max_failures:
+            needed = task.target_runs - len(valid_rows)
             batch_nr += 1
-            last_seed = rng.randint(1, 2147483646)
+            last_seed = rng.randint(1, 2_147_483_646)
 
-            worker_netlist_content, last_looped_control = build_worker_netlist(
-                pvt_netlist, needed, last_seed
-            )
-            with open(worker_netlist_file, "w+") as wf:
-                wf.write(worker_netlist_content)
+            worker_text, last_control = build_worker_netlist(pvt_netlist, needed, last_seed)
+            worker_spice.write_text(worker_text, encoding="utf-8")
 
             try:
-                last_ngspice_output = subprocess.check_output(
-                    ["ngspice", "-b", worker_netlist_file],
+                last_output = subprocess.check_output(
+                    ["ngspice", "-b", str(worker_spice)],
+                    cwd=str(task.sim_dir),
+                    env=env,
                     stderr=subprocess.STDOUT,
                     text=True,
                 )
-            except subprocess.CalledProcessError as e:
-                last_ngspice_output = e.output or ""
-                worker_has_error = True
-                msg = (
-                    f"Task {task_id} ({pvt_label}) | Batch {batch_nr} | ngspice exited with code {e.returncode} "
-                    f"(full output saved to {worker_debug_file})"
+            except subprocess.CalledProcessError as exc:
+                last_output = exc.output or ""
+                has_error = True
+                warnings.append(
+                    f"Task {task.task_id} ({corner.label}) | Batch {batch_nr} | "
+                    f"ngspice exited {exc.returncode} (see {debug_log.name})"
                 )
-                print(f"Error: {msg}")
-                parse_errors.append(msg)
 
-            blocks = block_pattern.findall(last_ngspice_output)
-
+            blocks = block_re.findall(last_output)
             if len(blocks) < needed:
                 missing = needed - len(blocks)
                 fail_count += missing
                 skip_reasons["missing_block"] += missing
-                worker_has_error = True
-                msg = (
-                    f"Task {task_id} ({pvt_label}) | Batch {batch_nr} | Expected {needed} result blocks, "
-                    f"got {len(blocks)} (full output saved to {worker_debug_file})"
+                has_error = True
+                warnings.append(
+                    f"Task {task.task_id} ({corner.label}) | Batch {batch_nr} | "
+                    f"Expected {needed} block(s), got {len(blocks)}"
                 )
-                print(f"Warning: {msg}")
-                parse_errors.append(msg)
 
-            deterministic_repeat_abort = False
+            deterministic_abort = False
             for idx, block in enumerate(blocks):
-                if len(valid_rows) >= target_runs or fail_count >= worker_max_failures:
+                if len(valid_rows) >= task.target_runs or fail_count >= task.max_failures:
                     break
 
-                result = {}
-                block_parse_failed = False
+                result: dict = {}
+                parse_failed = False
                 for line in block.strip().splitlines():
                     if "=" not in line:
                         continue
-                    result_name, result_value = line.split("=", 1)
-                    name_clean = result_name.strip()
-                    val_clean = result_value.strip()
+                    raw_name, raw_val = line.split("=", 1)
+                    name = raw_name.strip()
+                    val_str = raw_val.strip()
 
-                    if not is_valid_param_name(name_clean):
-                        worker_has_error = True
-                        msg = (
-                            f"Task {task_id} ({pvt_label}) | Batch {batch_nr} Run {idx} | "
-                            f"Ignored non-parameter/control line: {line.strip()!r}"
+                    if not is_valid_param_name(name):
+                        has_error = True
+                        warnings.append(
+                            f"Task {task.task_id} ({corner.label}) | B{batch_nr} R{idx} | "
+                            f"Ignored non-parameter line: {line.strip()!r}"
                         )
-                        parse_errors.append(msg)
                         continue
 
                     try:
-                        val_float = float(val_clean)
-                        if not math.isfinite(val_float):
-                            raise ValueError("non-finite float")
-                        result[name_clean] = val_float
-                    except ValueError as e:
-                        worker_has_error = True
-                        block_parse_failed = True
-                        msg = (
-                            f"Task {task_id} ({pvt_label}) | Batch {batch_nr} Run {idx} | "
-                            f"Var '{name_clean}' | Raw value: {val_clean!r} | Error: {e}"
+                        val_f = float(val_str)
+                        if not math.isfinite(val_f):
+                            raise ValueError("non-finite")
+                        result[name] = val_f
+                    except ValueError as exc:
+                        has_error = True
+                        parse_failed = True
+                        warnings.append(
+                            f"Task {task.task_id} ({corner.label}) | B{batch_nr} R{idx} | "
+                            f"Var '{name}' raw={val_str!r}: {exc}"
                         )
-                        parse_errors.append(msg)
 
-                if block_parse_failed or not result:
+                if parse_failed or not result:
                     fail_count += 1
-                    skip_reasons["parse_or_nan_error"] += 1
+                    skip_reasons["parse_or_nan"] += 1
                     continue
 
-                reject_reason = check_reject_rules(result, worker_filter_rules)
-                if worker_filter_rules:
-                    result[f"row_{status_columns_suffix}"] = pass_string
-                    result[f"failure_reason_{status_columns_suffix}"] = "\\(.__.)/"
-                if reject_reason and reject_reason.endswith("skip"):
+                hard_skip, spec_fail = evaluate_spec_rules(result, task.filter_rules)
+                if hard_skip:
                     fail_count += 1
-                    skip_reasons[reject_reason] += 1
-                    if target_runs == 1:
-                        sig = tuple(sorted(result.items()))
+                    skip_reasons[hard_skip] += 1
+                    continue
+
+                if spec_fail and task.retry_spec_fails:
+                    fail_count += 1
+                    skip_reasons[spec_fail] += 1
+                    if task.target_runs == 1:
+                        sig = tuple(sorted((k, str(v)) for k, v in result.items()))
                         if prev_rejected_sig == sig:
-                            deterministic_repeat_abort = True
-                            worker_has_error = True
-                            msg = (
-                                f"Task {task_id} ({pvt_label}) | Deterministic rejection repeated "
-                                f"({reject_reason}); stopping retries for this corner."
+                            deterministic_abort = True
+                            has_error = True
+                            warnings.append(
+                                f"Task {task.task_id} ({corner.label}) | "
+                                f"Deterministic spec failure repeated ({spec_fail}); stopping."
                             )
-                            print(f"Warning: {msg}")
-                            parse_errors.append(msg)
                             break
                         prev_rejected_sig = sig
                     continue
-                elif reject_reason:
-                    result[f"row_{status_columns_suffix}"] = fail_string
-                    result[f"failure_reason_{status_columns_suffix}"] = reject_reason
 
-                row_with_meta = {
-                    "pvt_corner": pvt_label,
-                    "process": pvt_cfg["process_disp"],
-                    "temp": pvt_cfg["temp_disp"],
-                    "vdd": pvt_cfg["vdd_disp"],
+                row = {
+                    "pvt_corner": corner.label,
+                    "process": corner.process_disp,
+                    "temp": corner.temp_disp,
+                    "vdd": corner.vdd_disp,
+                    **corner.extra_params,
+                    **result,
                 }
-                for ek, ev in pvt_cfg["extra_params"].items():
-                    row_with_meta[ek] = ev
-                row_with_meta.update(result)
-
-                for k in row_with_meta:
+                for k in row:
                     if k not in fieldnames:
                         fieldnames.append(k)
-                valid_rows.append(row_with_meta)
+                valid_rows.append(row)
 
-            if deterministic_repeat_abort:
+            if deterministic_abort:
                 break
 
-        if len(valid_rows) < target_runs and fail_count >= worker_max_failures:
-            worker_has_error = True
-            msg = (
-                f"Task {task_id} ({pvt_label}) | Stopped early: reached max_failures={worker_max_failures} "
-                f"with {len(valid_rows)}/{target_runs} valid runs collected."
+        if len(valid_rows) < task.target_runs and fail_count >= task.max_failures:
+            has_error = True
+            warnings.append(
+                f"Task {task.task_id} ({corner.label}) | Reached max_failures={task.max_failures} "
+                f"with {len(valid_rows)}/{task.target_runs} valid runs."
             )
-            print(f"Warning: {msg}")
-            parse_errors.append(msg)
 
         if valid_rows and fieldnames:
-            with open(result_file, "w", newline="") as results:
-                writer = csv.DictWriter(results, fieldnames=fieldnames, delimiter=";", restval="0.0")
+            with part_csv.open("w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter=";", restval="")
                 writer.writeheader()
                 writer.writerows(valid_rows)
 
-        if worker_has_error:
-            with open(worker_debug_file, "w") as dbg_f:
-                dbg_f.write(
-                    f"=== Task {task_id} ({pvt_label}) Debug Log "
-                    f"(Last Seed: {last_seed}, Valid: {len(valid_rows)}/{target_runs}, Skipped: {fail_count}) ===\n"
-                )
-                dbg_f.write("Skip breakdown:\n")
-                dbg_f.writelines(f"  - {reason}: {cnt}\n" for reason, cnt in skip_reasons.items())
-                dbg_f.write("Detected errors/warnings:\n")
-                dbg_f.writelines(f"  - {err}\n" for err in parse_errors)
-                dbg_f.write("\n=== Last Generated .control Block ===\n")
-                dbg_f.write(last_looped_control + "\n")
-                dbg_f.write("\n=== Last Full ngspice Output ===\n")
-                dbg_f.write(last_ngspice_output if last_ngspice_output else "<No output captured>\n")
+        if has_error:
+            lines = [
+                f"=== Task {task.task_id} ({corner.label}) Debug Log ===",
+                f"Last Seed: {last_seed} | Valid: {len(valid_rows)}/{task.target_runs} | Skipped: {fail_count}",
+                "Skip breakdown:",
+                *(f"  - {r}: {c}" for r, c in skip_reasons.items()),
+                "Warnings / Errors:",
+                *(f"  - {w}" for w in warnings),
+                "\n=== Last Generated .control Block ===",
+                last_control,
+                "\n=== Last Full ngspice Output ===",
+                last_output or "<No output captured>",
+            ]
+            debug_log.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     finally:
-        if os.path.exists(worker_netlist_file):
-            os.remove(worker_netlist_file)
+        worker_spice.unlink(missing_ok=True)
 
-    return pvt_label, result_file, parse_errors, fail_count, dict(skip_reasons)
-
-
-def find_latest_results_dir(results_root: str, netlist_name: str) -> tuple[str, str]:
-    """
-    Locate the latest timestamped results folder for `netlist_name` containing
-    `<netlist_name>_mc_results.csv`.
-    Returns (run_results_dir, csv_path).
-    """
-    if not os.path.isdir(results_root):
-        raise FileNotFoundError(f"Results directory not found: {results_root}")
-
-    ts_pattern = re.compile(
-        rf"^{re.escape(netlist_name)}_(\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}})$"
+    return WorkerResult(
+        corner_label=corner.label,
+        part_file=part_csv,
+        warnings=warnings,
+        skipped=fail_count,
+        skip_reasons=dict(skip_reasons),
+        valid_count=len(valid_rows),
+        target_runs=task.target_runs,
     )
-    candidates = []
-    for entry in os.listdir(results_root):
-        full_path = os.path.join(results_root, entry)
-        if not os.path.isdir(full_path):
-            continue
-        m = ts_pattern.match(entry)
-        if not m:
-            continue
-        csv_path = os.path.join(full_path, f"{netlist_name}_mc_results.csv")
-        if os.path.isfile(csv_path):
-            candidates.append((m.group(1), full_path, csv_path))
 
-    if not candidates:
-        raise FileNotFoundError(
-            f"No completed results folder with '{netlist_name}_mc_results.csv' found in {results_root}"
-        )
 
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    _, latest_dir, latest_csv = candidates[0]
-    return latest_dir, latest_csv
-
-
-def plot_histograms(results_dict, results_plot_list, save_path, title_prefix=""):
-    n_plots = len(results_plot_list)
-    if n_plots == 0:
-        return None
-    n_cols = 1 if n_plots == 1 else 2
-    n_rows = math.ceil(n_plots / n_cols)
-
-    fig, axs = plt.subplots(n_rows, n_cols, figsize=(7 * n_cols, 5.2 * n_rows), squeeze=False)
-    axs = axs.flatten()
-    i = 0
-    for var, unit in results_plot_list:
-        key = var if var in results_dict else var.lower()
-        if key not in results_dict:
-            print(f"Warning: Plot parameter '{var}' not found in CSV headers {list(results_dict.keys())}")
-            continue
-
-        data = np.array(results_dict[key], dtype=float)
-        if data.size == 0:
-            continue
-        mean = data.mean()
-        max_val = data.max()
-        min_val = data.min()
-        std = data.std()
-
-        ref_val = max(abs(min_val), abs(max_val))
-        axis_scale, axis_prefix, _ = get_si_scale(ref_val)
-        scaled_data = data / axis_scale
-        scaled_mean = mean / axis_scale
-        scaled_std = std / axis_scale
-
-        bins = min(50, max(10, int(math.sqrt(data.size) * 2))) if data.size > 1 else 1
-        axs[i].hist(scaled_data, bins=bins, color="skyblue", edgecolor="black")
-        axs[i].set_title(
-            f"{title_prefix}{var} (n={data.size}) | mean: {format_si(mean, unit)}, std: {format_si(std, unit)}\n"
-            f"min: {format_si(min_val, unit)} | max: {format_si(max_val, unit)}",
-            fontsize=9.5,
-            pad=8,
-        )
-
-        axis_unit_label = f"{axis_prefix}{unit}"
-        xlabel = f"{var} [{axis_unit_label}]" if axis_unit_label else var
-        axs[i].set_xlabel(xlabel, fontsize=9, labelpad=6)
-        axs[i].set_ylabel("Count", fontsize=9)
-        ymax = axs[i].get_ylim()[1]
-
-        axs[i].axvline(scaled_mean, color="green", linestyle="-", linewidth=2)
-        axs[i].text(
-            scaled_mean, ymax * 0.95, "Mean", color="green", rotation=90,
-            verticalalignment="top", horizontalalignment="center", fontsize=8,
-        )
-
-        if scaled_std > 0:
-            for sigma_mult in [1, 2, 3]:
-                pos = scaled_mean + sigma_mult * scaled_std
-                neg = scaled_mean - sigma_mult * scaled_std
-                axs[i].axvline(pos, color="red", linestyle="--", linewidth=1)
-                axs[i].axvline(neg, color="red", linestyle="--", linewidth=1)
-                y_pos = ymax * (1 - 0.1 * sigma_mult)
-                axs[i].text(
-                    pos, y_pos, f"+{sigma_mult}σ", color="red", rotation=90,
-                    verticalalignment="top", horizontalalignment="right", fontsize=8,
-                )
-                axs[i].text(
-                    neg, y_pos, f"-{sigma_mult}σ", color="red", rotation=90,
-                    verticalalignment="top", horizontalalignment="left", fontsize=8,
-                )
-
-            step = scaled_std / 2.0
-            x_min = scaled_mean - 4.0 * scaled_std
-            x_max = scaled_mean + 4.0 * scaled_std
-            ticks = np.arange(x_min, x_max + step * 0.5, step)
-            axs[i].set_xticks(ticks)
-            tick_decimals = max(0, min(6, -math.floor(math.log10(step)) + 1))
-            axs[i].xaxis.set_major_formatter(
-                FuncFormatter(lambda x, _, d=tick_decimals: f"{x:.{d}f}")
-            )
-        else:
-            axs[i].xaxis.set_major_formatter(
-                FuncFormatter(lambda x, _: f"{x:.3f}".rstrip("0").rstrip("."))
-            )
-
-        plt.setp(
-            axs[i].get_xticklabels(),
-            rotation=35,
-            ha="right",
-            rotation_mode="anchor",
-            fontsize=8.5,
-        )
-        i += 1
-
-    if i == 0:
-        plt.close(fig)
-        return None
-
-    for j in range(i, len(axs)):
-        axs[j].axis("off")
-
-    fig.tight_layout(pad=2.0, h_pad=3.2, w_pad=2.0)
-    fig.savefig(save_path, dpi=150)
-    return fig
-
-
-def plot_pvt_comparison(rows_by_corner, corner_order, results_plot_list, save_path):
-    """Plot per-corner values (or mean + min/max + +-1 sigma for PVT+MC)."""
-    n_plots = len(results_plot_list)
-    if n_plots == 0:
-        return None
-    n_cols = 1 if n_plots == 1 else 2
-    n_rows = math.ceil(n_plots / n_cols)
-
-    fig_w = max(7 * n_cols, min(22, 0.55 * len(corner_order) * n_cols + 6))
-    fig, axs = plt.subplots(n_rows, n_cols, figsize=(fig_w, 5.2 * n_rows), squeeze=False)
-    axs = axs.flatten()
-    i = 0
-
-    for var, unit in results_plot_list:
-        means, stds, mins, maxs, valid_labels = [], [], [], [], []
-        all_vals = []
-
-        for label in corner_order:
-            c_rows = rows_by_corner.get(label, [])
-            vals = []
-            for r in c_rows:
-                raw_v = r.get(var, r.get(var.lower()))
-                if raw_v is None or raw_v == "":
-                    continue
-                try:
-                    vals.append(float(raw_v))
-                except (ValueError, TypeError):
-                    continue
-            if vals:
-                arr = np.array(vals, dtype=float)
-                valid_labels.append(label)
-                means.append(arr.mean())
-                stds.append(arr.std())
-                mins.append(arr.min())
-                maxs.append(arr.max())
-                all_vals.extend(vals)
-
-        if not all_vals:
-            continue
-
-        all_arr = np.array(all_vals, dtype=float)
-        ref_val = max(abs(all_arr.min()), abs(all_arr.max()))
-        axis_scale, axis_prefix, _ = get_si_scale(ref_val)
-
-        x = np.arange(len(valid_labels))
-        s_means = np.array(means) / axis_scale
-        s_stds = np.array(stds) / axis_scale
-        s_mins = np.array(mins) / axis_scale
-        s_maxs = np.array(maxs) / axis_scale
-
-        is_mc = any(s > 0 for s in stds) or any(len(rows_by_corner.get(lbl, [])) > 1 for lbl in valid_labels)
-
-        if is_mc:
-            axs[i].vlines(x, s_mins, s_maxs, color="steelblue", linewidth=1.6, alpha=0.8, label="Min–Max")
-            axs[i].vlines(x, s_means - s_stds, s_means + s_stds, color="navy", linewidth=4.5, alpha=0.7, label="Mean ± 1σ")
-            axs[i].plot(x, s_means, "o", color="crimson", markersize=5.5, zorder=5, label="Mean")
-            axs[i].legend(fontsize=8, loc="best")
-        else:
-            axs[i].plot(x, s_means, "o-", color="steelblue", linewidth=1.8, markersize=6)
-            for xi, yi, raw_v in zip(x, s_means, means):
-                axs[i].annotate(
-                    format_si(raw_v, ""),
-                    (xi, yi),
-                    textcoords="offset points",
-                    xytext=(0, 6),
-                    ha="center",
-                    fontsize=7.5,
-                )
-
-        axs[i].set_title(
-            f"PVT: {var} ({len(valid_labels)} corners, n={all_arr.size}) | "
-            f"min: {format_si(all_arr.min(), unit)} | max: {format_si(all_arr.max(), unit)}",
-            fontsize=9.5,
-            pad=8,
-        )
-        axis_unit_label = f"{axis_prefix}{unit}"
-        ylabel = f"{var} [{axis_unit_label}]" if axis_unit_label else var
-        axs[i].set_ylabel(ylabel, fontsize=9)
-        axs[i].set_xticks(x)
-        axs[i].set_xticklabels(valid_labels, rotation=40, ha="right", fontsize=8)
-        axs[i].grid(True, axis="y", linestyle="--", alpha=0.4)
-        i += 1
-
-    if i == 0:
-        plt.close(fig)
-        return None
-
-    for j in range(i, len(axs)):
-        axs[j].axis("off")
-
-    fig.tight_layout(pad=2.0, h_pad=3.2, w_pad=2.0)
-    fig.savefig(save_path, dpi=150)
-    return fig
-
-
-def plot_status_results(
-    rows_by_corner,
-    corner_order,
-    results_status_list,
-    save_path,
-    plot_type="auto",
-    title_prefix="",
-):
-    """
-    Plots PASSED/FAILED (or custom status) counts per status column across corners.
-    """
-    status_cols = list(results_status_list)
-    if not status_cols:
-        return None
-
-    plot_type = plot_type.lower().strip()
-    if plot_type == "auto":
-        plot_type = "bar" if len(corner_order) > 1 else "pie"
-    if plot_type not in ("bar", "pie"):
-        raise ValueError("Invalid plot_type. Choose 'auto', 'bar', or 'pie'.")
-
-    n_plots = len(status_cols)
-    n_cols = 1 if n_plots == 1 else 2
-    n_rows = max(1, math.ceil(n_plots / n_cols))
-
-    if plot_type == "bar":
-        fig_w = max(7 * n_cols, min(22, 0.55 * len(corner_order) * n_cols + 6))
-    else:
-        fig_w = 7 * n_cols
-
-    fig, axs = plt.subplots(
-        n_rows, n_cols, figsize=(fig_w, 5.2 * n_rows), squeeze=False
-    )
-    fig.subplots_adjust(wspace=0.9, bottom=0.14)
-    axs = axs.flatten()
-
-    status_palette = {
-        pass_string: "#2ca02c",
-        fail_string: "#d62728",
-    }
-    fallback_colors = ["#1f77b4", "#ff7f0e", "#9467bd", "#8c564b"]
-
-    i = 0
-    for var in status_cols:
-        corner_counts = {}
-        found_any = False
-        all_labels = set()
-
-        for corner in corner_order:
-            c_data = rows_by_corner.get(corner)
-            raw_vals = []
-            if isinstance(c_data, list):
-                for r in c_data:
-                    if var in r:
-                        raw_vals.append(r[var])
-                    elif var.lower() in r:
-                        raw_vals.append(r[var.lower()])
-            elif isinstance(c_data, dict):
-                key = var if var in c_data else var.lower()
-                if key in c_data:
-                    raw_vals = c_data[key]
-
-            vals = [str(v).strip().upper() for v in raw_vals if v is not None and str(v).strip() != ""]
-            if not vals:
-                continue
-
-            found_any = True
-            unique, counts = np.unique(vals, return_counts=True)
-            c_map = {str(u): int(cnt) for u, cnt in zip(unique, counts)}
-            corner_counts[corner] = c_map
-            all_labels.update(c_map.keys())
-
-        if not found_any:
-            print(f"Warning: Status parameter '{var}' not found in corners {list(rows_by_corner.keys())}")
-            continue
-
-        priority = [pass_string, fail_string]
-        ordered_statuses = [s for s in priority if s in all_labels] + sorted(
-            [s for s in all_labels if s not in priority]
-        )
-
-        colors = [
-            status_palette.get(s, fallback_colors[idx % len(fallback_colors)])
-            for idx, s in enumerate(ordered_statuses)
-        ]
-
-        total_n = sum(sum(c.values()) for c in corner_counts.values())
-        passed_n = sum(c.get(pass_string, 0) for c in corner_counts.values())
-        failed_n = sum(c.get(fail_string, 0) for c in corner_counts.values())
-        pass_rate = (passed_n / total_n * 100.0) if total_n > 0 else 0.0
-
-        ax = axs[i]
-        title_str = (
-            f"{title_prefix}{var} (n={total_n}) | pass rate: {pass_rate:.1f}%\n"
-            f"passed: {passed_n} | failed: {failed_n}"
-        )
-
-        if plot_type == "bar":
-            x = np.arange(len(corner_order))
-            n_statuses = max(1, len(ordered_statuses))
-            width = 0.75 / n_statuses
-
-            for idx, status in enumerate(ordered_statuses):
-                counts_per_corner = [
-                    corner_counts.get(c, {}).get(status, 0) for c in corner_order
-                ]
-                offset = (idx - (n_statuses - 1) / 2.0) * width
-                bars = ax.bar(
-                    x + offset,
-                    counts_per_corner,
-                    width=width,
-                    label=status,
-                    color=colors[idx],
-                    edgecolor="black",
-                )
-                ax.bar_label(bars, padding=2, fontsize=8)
-
-            ax.set_title(title_str, fontsize=9, pad=0)
-            #ha="center", va="center", x=0.9, y=0.9
-            #ax.set_xlabel("Corner", fontsize=9, labelpad=6)
-            #ax.set_ylabel("Count", fontsize=9)
-            ax.set_xticks(x)
-            ax.set_xticklabels(corner_order)
-            ax.grid(axis="y", linestyle="--", alpha=0.5)
-            ax.legend(fontsize=8)
-            ax.set_zorder(100-i)
-
-            ymax = ax.get_ylim()[1]
-            if ymax > 0:
-                ax.set_ylim(0, ymax * 1.15)
-
-            plt.setp(
-                ax.get_xticklabels(),
-                rotation=35,
-                ha="right",
-                rotation_mode="anchor",
-                fontsize=8.5,
-            )
-
-        elif plot_type == "pie":
-            pie_items = [
-                (status, sum(corner_counts.get(c, {}).get(status, 0) for c in corner_order), color)
-                for status, color in zip(ordered_statuses, colors)
-            ]
-            pie_items = [item for item in pie_items if item[1] > 0]
-            if not pie_items:
-                ax.text(0.5, 0.5, "No Data", ha="center", va="center")
-                ax.axis("off")
-            else:
-                pie_labels = [item[0] for item in pie_items]
-                pie_totals = [item[1] for item in pie_items]
-                pie_colors = [item[2] for item in pie_items]
-                ax.pie(
-                    pie_totals,
-                    labels=pie_labels,
-                    autopct=lambda pct: f"{pct:.1f}%\n({round(pct / 100.0 * total_n)})",
-                    colors=pie_colors,
-                    startangle=90,
-                    wedgeprops={"edgecolor": "black", "linewidth": 0.8},
-                    textprops={"fontsize": 8.5},
-                )
-            ax.set_title(title_str, fontsize=9.5, pad=8)
-
-        i += 1
-
-    if i == 0:
-        plt.close(fig)
-        return None
-
-    for j in range(i, len(axs)):
-        axs[j].axis("off")
-
-    fig.tight_layout(pad=2.0, h_pad=3.2, w_pad=2.0)
-    fig.savefig(save_path, dpi=150)
-    return fig
-
-
-def print_terminal_summary(rows_by_corner, corner_order, metric_cols, results_plot_list, skipped_by_corner=None):
-    print("\n=== PVT / MC SUMMARY ===")
-    unit_lookup = {var.lower(): unit for var, unit in results_plot_list}
-    numeric_metric_cols = [c for c in metric_cols if not is_status_column(c)]
-    disp_metrics = [var for var, _ in results_plot_list] if results_plot_list else numeric_metric_cols
-    row_status_col = f"row_{status_columns_suffix}"
-
-    for lbl in corner_order:
-        c_rows = rows_by_corner.get(lbl, [])
-        parts = []
-        for vm in disp_metrics:
-            key = vm if vm in numeric_metric_cols else (vm.lower() if vm.lower() in numeric_metric_cols else None)
-            if not key:
-                continue
-            vals = []
-            for r in c_rows:
-                if key in r and r[key] != "":
-                    try:
-                        vals.append(float(r[key]))
-                    except (ValueError, TypeError):
-                        pass
-            if not vals:
-                parts.append(f"{vm}=FAIL")
-                continue
-            u = unit_lookup.get(vm.lower(), "")
-            arr = np.array(vals, dtype=float)
-            if arr.size == 1:
-                parts.append(f"{vm}={format_si(arr[0], u)}")
-            else:
-                parts.append(
-                    f"{vm}={format_si(arr.mean(), u)} "
-                    f"(min {format_si(arr.min(), u)}, max {format_si(arr.max(), u)})"
-                )
-
-        status_summary = ""
-        if any(row_status_col in r for r in c_rows):
-            passed = sum(1 for r in c_rows if str(r.get(row_status_col, "")).strip().upper() == pass_string)
-            status_summary = f", pass={passed}/{len(c_rows)}"
-
-        skip_str = f", skip={skipped_by_corner[lbl]}" if skipped_by_corner is not None else ""
-        print(f"  [{lbl}] (n={len(c_rows)}{skip_str}{status_summary}): " + " | ".join(parts))
-
-
-
-
-# =============================================================
-# Failure root-cause analysis (rule mining)
-# =============================================================
-
-def _to_float_or_nan(v):
-    try:
-        return float(v)
-    except (ValueError, TypeError):
-        return float("nan")
-
-
-def _column_is_numeric(values):
-    """True if >=90% of non-empty values parse as float and there are >=5 distinct values."""
-    vals = [v for v in values if v not in (None, "")]
-    if len(vals) < 5:
+# ---------------------------------------------------------------------------
+# Failure Root-Cause Rule Mining
+# ---------------------------------------------------------------------------
+def _column_is_numeric(values: list) -> bool:
+    non_empty = [v for v in values if v not in (None, "")]
+    if len(non_empty) < 5:
         return False
     try:
-        nums = [float(v) for v in vals]
+        nums = [float(v) for v in non_empty]
     except (ValueError, TypeError):
         return False
     return len(set(nums)) >= 5
 
 
-def _score_predicates(sub_fail, passed_rows, input_cols,
-                      min_coverage, max_pass_share, min_fail_count):
-    """
-    Enumerate candidate predicates per input column and score them on
-    `sub_fail` (the currently-unexplained failures) vs `passed_rows`.
-    Returns list of dicts; each has a `mask` list over `sub_fail`.
-    """
-    n_fail = len(sub_fail)
-    n_pass = len(passed_rows)
-    preds = []
+def _score_predicates(
+    sub_fail: list[dict],
+    passed_rows: list[dict],
+    input_cols: list[str],
+    min_coverage: float,
+    max_pass_share: float,
+    min_fail_count: int,
+) -> list[dict]:
+    n_fail, n_pass = len(sub_fail), len(passed_rows)
+    preds: list[dict] = []
 
     for col in input_cols:
         f_raw = [r.get(col) for r in sub_fail]
         p_raw = [r.get(col) for r in passed_rows]
-        non_empty = [v for v in (f_raw + p_raw) if v not in (None, "")]
 
-        # ---- numeric threshold predicates ----
-        if _column_is_numeric(non_empty):
+        if _column_is_numeric(f_raw + p_raw):
             f = np.array([_to_float_or_nan(v) for v in f_raw], dtype=float)
             p = np.array([_to_float_or_nan(v) for v in p_raw], dtype=float)
-            f_ok = np.isfinite(f)
-            p_ok = np.isfinite(p)
+            f_ok, p_ok = np.isfinite(f), np.isfinite(p)
             if f_ok.sum() < min_fail_count:
                 continue
             uniq = np.unique(f[f_ok])
@@ -1332,103 +834,86 @@ def _score_predicates(sub_fail, passed_rows, input_cols,
                 uniq = np.quantile(uniq, np.linspace(0, 1, 12))
             if len(uniq) < 2:
                 continue
-            cuts = (uniq[:-1] + uniq[1:]) / 2.0
 
-            for t in cuts:
-                for op, f_part, p_part in (
-                    ("<=", f <= t, p <= t),
-                    (">",  f > t,  p > t),
-                ):
+            for thr in (uniq[:-1] + uniq[1:]) / 2.0:
+                for op_str, f_part, p_part in (("<=", f <= thr, p <= thr), (">", f > thr, p > thr)):
                     f_mask = f_part & f_ok
                     fail_n = int(f_mask.sum())
                     if fail_n < min_fail_count:
                         continue
-                    coverage = fail_n / n_fail
-                    if coverage < min_coverage:
+                    cov = fail_n / n_fail
+                    if cov < min_coverage:
                         continue
                     pass_n = int((p_part & p_ok).sum())
-                    support_pass = pass_n / n_pass if n_pass else 0.0
-                    if n_pass and support_pass > max_pass_share:
+                    sup_pass = (pass_n / n_pass) if n_pass else 0.0
+                    if n_pass and sup_pass > max_pass_share:
                         continue
-                    lift = coverage / max(support_pass, 1e-6)
-                    score = coverage * (coverage - support_pass)
-                    preds.append(dict(
-                        col=col, op=op, thr=float(t),
-                        text=f"{col} {op} {t:.4g}",
-                        fail_n=fail_n, pass_n=pass_n,
-                        coverage=coverage,
-                        support_pass=support_pass,
-                        lift=lift, score=score,
-                        mask=f_mask.tolist(),
-                    ))
-
-        # ---- categorical equality predicates ----
+                    preds.append({
+                        "col": col, "op": op_str, "thr": float(thr),
+                        "text": f"{col} {op_str} {thr:.4g}",
+                        "fail_n": fail_n, "pass_n": pass_n,
+                        "coverage": cov, "support_pass": sup_pass,
+                        "lift": cov / max(sup_pass, 1e-6),
+                        "score": cov * (cov - sup_pass),
+                        "mask": f_mask.tolist(),
+                    })
         else:
             f_str = [str(v) for v in f_raw if v not in (None, "")]
             p_str = [str(v) for v in p_raw if v not in (None, "")]
             if not f_str:
                 continue
-            f_cnt = Counter(f_str)
-            p_cnt = Counter(p_str)
+            f_cnt, p_cnt = Counter(f_str), Counter(p_str)
             for val, fail_n in f_cnt.items():
                 if fail_n < min_fail_count:
                     continue
-                coverage = fail_n / n_fail
-                if coverage < min_coverage:
+                cov = fail_n / n_fail
+                if cov < min_coverage:
                     continue
                 pass_n = p_cnt.get(val, 0)
-                support_pass = pass_n / n_pass if n_pass else 0.0
-                if n_pass and support_pass > max_pass_share:
+                sup_pass = (pass_n / n_pass) if n_pass else 0.0
+                if n_pass and sup_pass > max_pass_share:
                     continue
-                lift = coverage / max(support_pass, 1e-6)
-                score = coverage * (coverage - support_pass)
-                mask = [str(v) == val for v in f_raw]
-                preds.append(dict(
-                    col=col, op="==", thr=val,
-                    text=f"{col} == '{val}'",
-                    fail_n=fail_n, pass_n=pass_n,
-                    coverage=coverage,
-                    support_pass=support_pass,
-                    lift=lift, score=score,
-                    mask=mask,
-                ))
+                preds.append({
+                    "col": col, "op": "==", "thr": val,
+                    "text": f"{col} == '{val}'",
+                    "fail_n": fail_n, "pass_n": pass_n,
+                    "coverage": cov, "support_pass": sup_pass,
+                    "lift": cov / max(sup_pass, 1e-6),
+                    "score": cov * (cov - sup_pass),
+                    "mask": [str(v) == val for v in f_raw],
+                })
     return preds
 
 
-def extract_failure_rules(failed_rows, passed_rows, input_cols,
-                          max_rules=5, min_coverage=0.10, max_pass_share=0.25,
-                          min_fail_count=2, stop_coverage=0.85):
-    """
-    Greedy sequential covering:
-      * Rank predicates on unexplained failures.
-      * Pick the best, mark its matches explained.
-      * Repeat on the remaining unexplained failures.
-    Each successive rule therefore captures a *different* cause.
-    """
+def extract_failure_rules(
+    failed_rows: list[dict],
+    passed_rows: list[dict],
+    input_cols: list[str],
+    failure_reason_col: str = FAILURE_REASON_COL,
+    max_rules: int = 6,
+    min_coverage: float = 0.10,
+    max_pass_share: float = 0.25,
+    min_fail_count: int = 2,
+    stop_coverage: float = 0.85,
+) -> list[dict]:
     n_fail = len(failed_rows)
     if n_fail == 0:
         return []
 
     explained = [False] * n_fail
-    rules = []
+    rules: list[dict] = []
 
     for _ in range(max_rules):
         sub_fail = [failed_rows[i] for i in range(n_fail) if not explained[i]]
         if len(sub_fail) < min_fail_count:
             break
 
-        preds = _score_predicates(
-            sub_fail, passed_rows, input_cols,
-            min_coverage=min_coverage,
-            max_pass_share=max_pass_share,
-            min_fail_count=min_fail_count,
-        )
+        preds = _score_predicates(sub_fail, passed_rows, input_cols, min_coverage, max_pass_share, min_fail_count)
         if not preds:
             break
         best = max(preds, key=lambda d: d["score"])
 
-        # Map sub-fail mask back to global failure indices
-        matched = []
+        matched: list[int] = []
         sub_i = 0
         for gi in range(n_fail):
             if explained[gi]:
@@ -1437,715 +922,606 @@ def extract_failure_rules(failed_rows, passed_rows, input_cols,
                 matched.append(gi)
             sub_i += 1
 
-        # Evidence: corners + most common observed failure reason
-        corners = Counter(failed_rows[i].get("corner", "?") for i in matched)
         reasons = Counter(
-            str(failed_rows[i].get(_failure_reason_col_global, "")).strip()
+            str(failed_rows[i].get(failure_reason_col, "")).strip()
             for i in matched
-            if str(failed_rows[i].get(_failure_reason_col_global, "")).strip()
+            if str(failed_rows[i].get(failure_reason_col, "")).strip()
         )
-        top_reason = reasons.most_common(1)[0][0] if reasons else ""
-
-        global_coverage = len(matched) / n_fail
-        
         rules.append({
             "text": best["text"],
-            "col": best["col"], "op": best["op"], "thr": best["thr"],
-            "fail_n": best["fail_n"], "pass_n": best["pass_n"],
-            "coverage": global_coverage,  # <--- Use global coverage for display
+            "col": best["col"],
+            "op": best["op"],
+            "thr": best["thr"],
+            "fail_n": best["fail_n"],
+            "pass_n": best["pass_n"],
+            "coverage": len(matched) / n_fail,
             "support_pass": best["support_pass"],
             "lift": best["lift"],
-            "score": best["score"],
-            "corners": dict(corners),
-            "top_reason": top_reason,
+            "top_reason": reasons.most_common(1)[0][0] if reasons else "",
             "matched_indices": matched,
         })
-        for i in matched:
-            explained[i] = True
+        for gi in matched:
+            explained[gi] = True
         if sum(explained) / n_fail >= stop_coverage:
             break
 
     return rules
 
 
-# Global so extract_failure_rules can see it without threading it through
-_failure_reason_col_global = None
+# ---------------------------------------------------------------------------
+# Plotting (Lazy Matplotlib Import for Headless Safety)
+# ---------------------------------------------------------------------------
+def _get_pyplot(interactive: bool):
+    import matplotlib
+    if not interactive or (os.name != "nt" and not os.environ.get("DISPLAY") and sys.platform != "darwin"):
+        matplotlib.use("Agg", force=True)
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
+    return plt, FuncFormatter
+
+
+def _lookup_metric_values(rows: list[dict], var: str) -> list[float]:
+    vals: list[float] = []
+    var_l = var.lower()
+    for r in rows:
+        raw = r.get(var, r.get(var_l))
+        if raw not in (None, ""):
+            try:
+                vals.append(float(raw))
+            except (ValueError, TypeError):
+                pass
+    return vals
+
+
+def plot_histograms(plt, FuncFormatter, all_rows: list[dict], plot_specs: list[PlotSpec], save_path: Path, prefix: str = ""):
+    valid_specs = [(s, _lookup_metric_values(all_rows, s.name)) for s in plot_specs]
+    valid_specs = [(s, vals) for s, vals in valid_specs if vals]
+    if not valid_specs:
+        return None
+
+    n_cols = 1 if len(valid_specs) == 1 else 2
+    n_rows = math.ceil(len(valid_specs) / n_cols)
+    fig, axs = plt.subplots(n_rows, n_cols, figsize=(7 * n_cols, 5.0 * n_rows), squeeze=False)
+    axs = axs.flatten()
+
+    for ax, (spec, vals) in zip(axs, valid_specs):
+        data = np.array(vals, dtype=float)
+        mean, std, vmin, vmax = data.mean(), data.std(), data.min(), data.max()
+        scale, si_pfx, _ = get_si_scale(max(abs(vmin), abs(vmax)))
+        s_data, s_mean, s_std = data / scale, mean / scale, std / scale
+
+        bins = min(50, max(10, int(math.sqrt(data.size) * 2))) if data.size > 1 else 1
+        ax.hist(s_data, bins=bins, color="#5b9bd5", edgecolor="#1f2937", alpha=0.85)
+        ax.set_title(
+            f"{prefix}{spec.name} (n={data.size}) | mean: {format_si(mean, spec.unit)}, std: {format_si(std, spec.unit)}\n"
+            f"min: {format_si(vmin, spec.unit)} | max: {format_si(vmax, spec.unit)}",
+            fontsize=9.5, pad=8,
+        )
+        u_lbl = f"{si_pfx}{spec.unit}"
+        ax.set_xlabel(f"{spec.name} [{u_lbl}]" if u_lbl else spec.name, fontsize=9)
+        ax.set_ylabel("Count", fontsize=9)
+
+        ymax = ax.get_ylim()[1]
+        ax.axvline(s_mean, color="#15803d", linewidth=2)
+        ax.text(s_mean, ymax * 0.95, "Mean", color="#15803d", rotation=90, va="top", ha="center", fontsize=8)
+
+        if s_std > 0:
+            for mult in (1, 2, 3):
+                for sign, ha in ((1, "right"), (-1, "left")):
+                    pos = s_mean + sign * mult * s_std
+                    ax.axvline(pos, color="#dc2626", linestyle="--", linewidth=1)
+                    ax.text(pos, ymax * (1 - 0.1 * mult), f"{'+' if sign > 0 else '-'}{mult}σ",
+                            color="#dc2626", rotation=90, va="top", ha=ha, fontsize=8)
+            step = s_std / 2.0
+            ticks = np.arange(s_mean - 4 * s_std, s_mean + 4 * s_std + step * 0.5, step)
+            ax.set_xticks(ticks)
+            dec = max(0, min(6, -math.floor(math.log10(step)) + 1))
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _, d=dec: f"{x:.{d}f}"))
+        else:
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.3f}".rstrip("0").rstrip(".")))
+
+        for op_str, thresh in spec.rules:
+            ax.axvline(thresh / scale, color="#ea580c", linestyle=":", linewidth=1.8, label=f"fail {op_str} {format_si(thresh, spec.unit)}")
+        if spec.rules:
+            ax.legend(fontsize=7.5, loc="upper right")
+
+        plt.setp(ax.get_xticklabels(), rotation=35, ha="right", rotation_mode="anchor", fontsize=8.5)
+        ax.grid(True, axis="y", linestyle="--", alpha=0.35)
+
+    for ax in axs[len(valid_specs):]:
+        ax.axis("off")
+
+    fig.tight_layout(pad=2.0, h_pad=3.0, w_pad=2.0)
+    fig.savefig(save_path, dpi=150)
+    return fig
+
+
+def plot_pvt_comparison(plt, rows_by_corner: dict[str, list[dict]], corner_order: list[str], plot_specs: list[PlotSpec], save_path: Path):
+    if not plot_specs:
+        return None
+    n_cols = 1 if len(plot_specs) == 1 else 2
+    n_rows = math.ceil(len(plot_specs) / n_cols)
+    fig_w = max(7 * n_cols, min(22, 0.55 * len(corner_order) * n_cols + 6))
+    fig, axs = plt.subplots(n_rows, n_cols, figsize=(fig_w, 5.0 * n_rows), squeeze=False)
+    axs = axs.flatten()
+
+    plotted = 0
+    for spec in plot_specs:
+        labels, means, stds, mins, maxs, all_vals = [], [], [], [], [], []
+        for c in corner_order:
+            vals = _lookup_metric_values(rows_by_corner.get(c, []), spec.name)
+            if vals:
+                arr = np.array(vals, dtype=float)
+                labels.append(c)
+                means.append(arr.mean())
+                stds.append(arr.std())
+                mins.append(arr.min())
+                maxs.append(arr.max())
+                all_vals.extend(vals)
+        if not all_vals:
+            continue
+
+        ax = axs[plotted]
+        all_arr = np.array(all_vals, dtype=float)
+        scale, si_pfx, _ = get_si_scale(max(abs(all_arr.min()), abs(all_arr.max())))
+        x = np.arange(len(labels))
+        s_means = np.array(means) / scale
+        s_stds = np.array(stds) / scale
+        s_mins = np.array(mins) / scale
+        s_maxs = np.array(maxs) / scale
+
+        is_mc = any(s > 0 for s in stds) or any(len(rows_by_corner.get(lbl, [])) > 1 for lbl in labels)
+        if is_mc:
+            ax.vlines(x, s_mins, s_maxs, color="steelblue", linewidth=1.6, alpha=0.8, label="Min–Max")
+            ax.vlines(x, s_means - s_stds, s_means + s_stds, color="navy", linewidth=4.5, alpha=0.7, label="Mean ± 1σ")
+            ax.plot(x, s_means, "o", color="crimson", markersize=5.5, zorder=5, label="Mean")
+        else:
+            ax.plot(x, s_means, "o-", color="steelblue", linewidth=1.8, markersize=6)
+            for xi, yi, raw_v in zip(x, s_means, means):
+                ax.annotate(format_si(raw_v), (xi, yi), textcoords="offset points", xytext=(0, 6), ha="center", fontsize=7.5)
+
+        for op_str, thresh in spec.rules:
+            ax.axhline(thresh / scale, color="#ea580c", linestyle="--", linewidth=1.5, label=f"fail {op_str} {format_si(thresh, spec.unit)}")
+        if is_mc or spec.rules:
+            ax.legend(fontsize=8, loc="best")
+
+        ax.set_title(
+            f"PVT: {spec.name} ({len(labels)} corners, n={all_arr.size}) | "
+            f"min: {format_si(all_arr.min(), spec.unit)} | max: {format_si(all_arr.max(), spec.unit)}",
+            fontsize=9.5, pad=8,
+        )
+        u_lbl = f"{si_pfx}{spec.unit}"
+        ax.set_ylabel(f"{spec.name} [{u_lbl}]" if u_lbl else spec.name, fontsize=9)
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, rotation=40, ha="right", fontsize=8)
+        ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+        plotted += 1
+
+    if plotted == 0:
+        plt.close(fig)
+        return None
+    for ax in axs[plotted:]:
+        ax.axis("off")
+
+    fig.tight_layout(pad=2.0, h_pad=3.0, w_pad=2.0)
+    fig.savefig(save_path, dpi=150)
+    return fig
+
+
+def plot_status_results(
+    plt,
+    rows_by_corner: dict[str, list[dict]],
+    corner_order: list[str],
+    status_cols: list[str],
+    save_path: Path,
+    plot_type: str = "auto",
+):
+    if not status_cols:
+        return None
+    mode = ("bar" if len(corner_order) > 1 else "pie") if plot_type == "auto" else plot_type
+
+    n_cols = 1 if len(status_cols) == 1 else 2
+    n_rows = math.ceil(len(status_cols) / n_cols)
+    fig_w = max(7 * n_cols, min(22, 0.55 * len(corner_order) * n_cols + 6)) if mode == "bar" else 7 * n_cols
+    fig, axs = plt.subplots(n_rows, n_cols, figsize=(fig_w, 5.0 * n_rows), squeeze=False)
+    axs = axs.flatten()
+
+    palette = {PASS_STR: "#2ca02c", FAIL_STR: "#d62728"}
+    fallback = ["#1f77b4", "#ff7f0e", "#9467bd", "#8c564b"]
+
+    plotted = 0
+    for col in status_cols:
+        corner_counts: dict[str, Counter] = {}
+        statuses: set[str] = set()
+        for c in corner_order:
+            vals = [
+                str(r.get(col, r.get(col.lower(), ""))).strip().upper()
+                for r in rows_by_corner.get(c, [])
+            ]
+            vals = [v for v in vals if v]
+            if vals:
+                cnt = Counter(vals)
+                corner_counts[c] = cnt
+                statuses.update(cnt.keys())
+        if not corner_counts:
+            continue
+
+        ordered = [s for s in (PASS_STR, FAIL_STR) if s in statuses] + sorted(statuses - {PASS_STR, FAIL_STR})
+        colors = [palette.get(s, fallback[i % len(fallback)]) for i, s in enumerate(ordered)]
+        total_n = sum(sum(c.values()) for c in corner_counts.values())
+        passed_n = sum(c.get(PASS_STR, 0) for c in corner_counts.values())
+        failed_n = sum(c.get(FAIL_STR, 0) for c in corner_counts.values())
+        rate = (passed_n / total_n * 100.0) if total_n else 0.0
+
+        ax = axs[plotted]
+        title = f"{col} (n={total_n}) | pass rate: {rate:.1f}%\npassed: {passed_n} | failed: {failed_n}"
+
+        if mode == "bar":
+            x = np.arange(len(corner_order))
+            width = 0.75 / max(1, len(ordered))
+            for idx, st in enumerate(ordered):
+                counts = [corner_counts.get(c, Counter()).get(st, 0) for c in corner_order]
+                offset = (idx - (len(ordered) - 1) / 2.0) * width
+                bars = ax.bar(x + offset, counts, width=width, label=st, color=colors[idx], edgecolor="black")
+                ax.bar_label(bars, padding=2, fontsize=8)
+            ax.set_xticks(x)
+            ax.set_xticklabels(corner_order)
+            plt.setp(ax.get_xticklabels(), rotation=35, ha="right", rotation_mode="anchor", fontsize=8.5)
+            ax.grid(axis="y", linestyle="--", alpha=0.45)
+            ax.legend(fontsize=8)
+            ymax = ax.get_ylim()[1]
+            if ymax > 0:
+                ax.set_ylim(0, ymax * 1.15)
+        else:
+            items = [(st, sum(corner_counts.get(c, Counter()).get(st, 0) for c in corner_order), clr)
+                     for st, clr in zip(ordered, colors)]
+            items = [it for it in items if it[1] > 0]
+            ax.pie(
+                [it[1] for it in items],
+                labels=[it[0] for it in items],
+                colors=[it[2] for it in items],
+                autopct=lambda pct: f"{pct:.1f}%\n({round(pct / 100.0 * total_n)})",
+                startangle=90,
+                wedgeprops={"edgecolor": "black", "linewidth": 0.8},
+                textprops={"fontsize": 8.5},
+            )
+        ax.set_title(title, fontsize=9.5, pad=8)
+        plotted += 1
+
+    if plotted == 0:
+        plt.close(fig)
+        return None
+    for ax in axs[plotted:]:
+        ax.axis("off")
+
+    fig.tight_layout(pad=2.0, h_pad=3.0, w_pad=2.0)
+    fig.savefig(save_path, dpi=150)
+    return fig
 
 
 def plot_failure_analysis(
-    rows_by_corner,
-    corner_order,
-    metric_cols,
-    save_path,
-    csv_save_path=None,
-    target_status_col=None,
-    max_table_rows=15,
-    max_rules=5,
-    min_coverage=0.10,
-    max_pass_share=0.25,
+    plt,
+    rows_by_corner: dict[str, list[dict]],
+    corner_order: list[str],
+    metric_cols: list[str],
+    save_path: Path,
+    csv_save_path: Path | None = None,
+    target_status_col: str = ROW_STATUS_COL,
+    max_table_rows: int = 15,
+    max_rules: int = 6,
 ):
-    """
-    Failure root-cause analysis:
-      * Mines concrete input rules (excluding the 'corner' label itself).
-      * Left panel: Clear text-based cards for each rule.
-      * Right panel: Table of failed rows that actually match the top rules.
-    """
-    global _failure_reason_col_global
+    excluded_cols = set(metric_cols) | {target_status_col, FAILURE_REASON_COL, "corner", "pvt_corner"}
 
-    if target_status_col is None:
-        target_status_col = f"row_{status_columns_suffix}"
-    failure_reason_col = f"failure_reason_{status_columns_suffix}"
-    _failure_reason_col_global = failure_reason_col
-
-    # --- FIX 1: Exclude derived labels so the algorithm finds base parameters ---
-    excluded_cols = set(metric_cols) | {target_status_col, failure_reason_col}
-    excluded_cols.update({"corner", "pvt_corner"}) 
-
-    # ---- Collect failed vs passed rows ----
     passed_rows, failed_rows = [], []
     for corner in corner_order:
-        c_data = rows_by_corner.get(corner)
-        if not c_data:
-            continue
-        if isinstance(c_data, dict):
-            keys = list(c_data.keys())
-            n_items = len(c_data[keys[0]]) if keys else 0
-            rows_iter = ({k: c_data[k][i] for k in keys} for i in range(n_items))
-        else:
-            rows_iter = c_data
-        for r in rows_iter:
-            row_copy = dict(r)
-            # We still add it for table display, but we excluded it from mining above
-            row_copy.setdefault("corner", corner) 
-            status = str(row_copy.get(target_status_col,
-                                      row_copy.get(target_status_col.lower(), ""))
-                         ).strip().upper()
-            if status == fail_string:
+        for r in rows_by_corner.get(corner, []):
+            row_copy = {**r, "corner": r.get("corner", corner)}
+            status = str(row_copy.get(target_status_col, row_copy.get(target_status_col.lower(), ""))).strip().upper()
+            if status == FAIL_STR:
                 failed_rows.append(row_copy)
-            elif status == pass_string:
+            elif status == PASS_STR:
                 passed_rows.append(row_copy)
 
     if not failed_rows:
         return None
 
-    # ---- Extract input columns ----
-    all_keys = set()
-    for r in failed_rows: all_keys.update(r.keys())
-    for r in passed_rows: all_keys.update(r.keys())
+    all_keys = {k for r in (failed_rows + passed_rows) for k in r}
     input_cols = [c for c in sorted(all_keys) if c not in excluded_cols]
 
-    # ---- Mine rules ----
     rules = extract_failure_rules(
         failed_rows, passed_rows, input_cols,
+        failure_reason_col=FAILURE_REASON_COL,
         max_rules=max_rules,
-        min_coverage=min_coverage,
-        max_pass_share=max_pass_share,
     )
-    
-    rule_cols = []
-    for r in rules:
-        if r["col"] not in rule_cols:
-            rule_cols.append(r["col"])
-    
-    table_param_cols = rule_cols[:3] if rule_cols else input_cols[:3]
-    # Don't duplicate 'corner' in the table
+
+    rule_cols = list(dict.fromkeys(r["col"] for r in rules))
+    table_param_cols = (rule_cols[:3] or input_cols[:3])
     table_param_cols = [c for c in table_param_cols if c != "corner"]
-    if not table_param_cols:
-        table_param_cols = [c for c in input_cols if c != "corner"][:3]
 
-    # ---- CSV export ----
     if csv_save_path:
-        ordered = (["corner"] + rule_cols
-                   + [c for c in input_cols if c not in rule_cols and c != "corner"]
-                   + [failure_reason_col]
-                   + [c for c in metric_cols if c != failure_reason_col])
-        ordered = [f for f in ordered if f in all_keys]
-        with open(csv_save_path, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=ordered, extrasaction="ignore")
-            w.writeheader()
-            w.writerows(failed_rows)
+        ordered = (
+            ["corner"]
+            + rule_cols
+            + [c for c in input_cols if c not in rule_cols]
+            + [FAILURE_REASON_COL]
+            + [c for c in metric_cols if c != FAILURE_REASON_COL]
+        )
+        ordered = [f for f in dict.fromkeys(ordered) if f in all_keys]
+        with csv_save_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=ordered, delimiter=";", extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(failed_rows)
 
-    # ---- Figure Setup ----
-    fig_h = max(5.0, 0.36 * min(len(failed_rows), max_table_rows) + 2.6)
-    fig, (ax_rules, ax_tbl) = plt.subplots(
-        1, 2,
-        figsize=(16, fig_h),
-        gridspec_kw={"width_ratios": [1.0, 1.8]},
-    )
-
-    total_runs = len(failed_rows) + len(passed_rows)
-    pass_rate = (len(passed_rows) / total_runs * 100.0) if total_runs else 0.0
-
-    headline = ""
-    if rules:
-        top = rules[0]
-        headline = (f"Primary cause: {top['text']}  "
-                    f"({top['coverage']*100:.1f}% of failures, "
-                    f"lift {top['lift']:.1f}×)")
-    else:
-        headline = "No dominant input rule isolated."
-        
-    fig.suptitle(
-        f"Failure Root-Cause Analysis: {target_status_col}\n"
-        f"{len(failed_rows)}/{total_runs} failed ({100 - pass_rate:.1f}%) — {headline}",
-        fontsize=11, fontweight="bold", y=0.98,
-    )
-
-    # ---------------- LEFT PANEL: Ranked Rules (Text Cards) ----------------
-    ax_rules.axis("off")
-    ax_rules.set_title("Ranked Failure Causes", fontsize=10, fontweight="bold", pad=10)
-    
-    if rules:
-        y_pos = 0.95
-        for i, r in enumerate(rules):
-            box_color = "#fde8e8" if i == 0 else "#f5f5f5"
-            edge_color = "#d62728" if i == 0 else "#aaaaaa"
-            
-            ax_rules.text(
-                0.05, y_pos, f"#{i+1}  {r['text']}", 
-                fontsize=10, fontweight="bold", color="#222", va="top", ha="left"
-            )
-            
-            sub_text = (
-                f"Explains {r['coverage']*100:.0f}% of ALL failures "
-                f"({r['fail_n']} fail / {r['pass_n']} pass). "
-                f"Lift: {r['lift']:.1f}×"
-            )
-            ax_rules.text(
-                0.05, y_pos - 0.06, sub_text, 
-                fontsize=8.5, color="#444", va="top", ha="left"
-            )
-            
-            if r['top_reason']:
-                short_reason = r['top_reason'].split('|')[0][:70]
-                ax_rules.text(
-                    0.05, y_pos - 0.12, f"↳ Observed: {short_reason}...", 
-                    fontsize=8, color="#666", style="italic", va="top", ha="left"
-                )
-            
-            if i == 0:
-                rect = plt.Rectangle((0.0, y_pos - 0.22), 1.0, 0.25, 
-                                     transform=ax_rules.transAxes, 
-                                     facecolor=box_color, edgecolor=edge_color, 
-                                     alpha=0.4, zorder=0, clip_on=False)
-                ax_rules.add_patch(rect)
-                
-            y_pos -= 0.28
-    else:
-        ax_rules.text(0.5, 0.5, "No dominant input rule isolated", 
-                      ha="center", va="center", fontsize=10)
-
-    # ---------------- RIGHT PANEL: Failed Rows Table ----------------
-    ax_tbl.axis("off")
-    
-    # --- FIX 2: Sort rows so the ones matching the top rules appear first ---
-    def get_rule_match_score(row_obj):
-        # Returns the index of the highest-priority rule this row matches
-        for ri, rule in enumerate(rules):
-            if any(failed_rows[gi] is row_obj for gi in rule["matched_indices"]):
-                return ri
-        return 999  # Doesn't match any rule
-        
-    sorted_failed_rows = sorted(failed_rows, key=get_rule_match_score)
-    display_rows = sorted_failed_rows[:max_table_rows]
-
-    col_headers = ["#", "Corner"] + table_param_cols + ["Failure Reason"]
-
-    table_data = []
-    row_line_counts = []
-    
-    display_idx_by_obj = {id(r): i for i, r in enumerate(display_rows)}
-    rule_indices_for_row = [set() for _ in display_rows]
+    # Sort failed rows by highest-priority matched rule in O(N log N)
+    priority_map: dict[int, int] = {}
     for ri, rule in enumerate(rules):
         for gi in rule["matched_indices"]:
-            i = display_idx_by_obj.get(id(failed_rows[gi]))
-            if i is not None:
-                rule_indices_for_row[i].add(ri + 1)
+            priority_map.setdefault(id(failed_rows[gi]), ri)
+    display_rows = sorted(failed_rows, key=lambda r: priority_map.get(id(r), 999))[:max_table_rows]
 
+    col_headers = ["#", "Corner", *table_param_cols, "Failure Reason"]
+    table_data, row_lines = [], []
     for idx, r in enumerate(display_rows, 1):
-        raw_reason = str(r.get(failure_reason_col, "")).strip()
+        raw_reason = str(r.get(FAILURE_REASON_COL, "")).strip()
         if raw_reason:
-            reason_lines = [p.strip() for p in raw_reason.split("|") if p.strip()]
-            reason = "\n".join(reason_lines) if reason_lines else "N/A"
+            reason = "\n".join(p.strip() for p in raw_reason.split("|") if p.strip())
         else:
             failed_metrics = [
-                c.replace(f"_{status_columns_suffix}", "")
+                c.removesuffix(f"_{STATUS_SUFFIX}")
                 for c in metric_cols
-                if is_status_column(c)
-                and c not in (target_status_col, failure_reason_col)
-                and str(r.get(c, "")).strip().upper() == fail_string
+                if is_status_col(c) and c not in (target_status_col, FAILURE_REASON_COL)
+                and str(r.get(c, "")).strip().upper() == FAIL_STR
             ]
             reason = "\n".join(failed_metrics) if failed_metrics else "N/A"
 
-        corner_cell = str(r.get("corner", "N/A"))
-        
-        row_cells = [str(idx), corner_cell]
+        cells = [str(idx), str(r.get("corner", "N/A"))]
         for p in table_param_cols:
-            val = r.get(p, "N/A")
+            v = r.get(p, "N/A")
             try:
-                row_cells.append(f"{float(val):.4g}")
+                cells.append(f"{float(v):.4g}")
             except (ValueError, TypeError):
-                row_cells.append(str(val))
-        row_cells.append(reason)
+                cells.append(str(v))
+        cells.append(reason)
+        table_data.append(cells)
+        row_lines.append(max(c.count("\n") + 1 for c in cells))
 
-        table_data.append(row_cells)
-        row_line_counts.append(max(cell.count("\n") + 1 for cell in row_cells))
-
-    all_rows_with_header = [col_headers] + table_data
-    col_max_chars = [
-        max(max(len(line) for line in str(row[c]).split("\n"))
-            for row in all_rows_with_header)
+    col_chars = [
+        max(max(len(line) for line in str(row[c]).split("\n")) for row in [col_headers, *table_data])
         for c in range(len(col_headers))
     ]
-    total_chars = sum(col_max_chars)
-    table_width_ratio = max(1.55, total_chars / 25.0)
+    width_ratio = max(1.6, sum(col_chars) / 26.0)
+    fig_h = max(5.2, 0.38 * len(display_rows) + 2.8)
+    fig, (ax_rules, ax_tbl) = plt.subplots(1, 2, figsize=(16, fig_h), gridspec_kw={"width_ratios": [1.0, width_ratio]})
 
-    gs = fig.add_gridspec(1, 2, width_ratios=[1.0, table_width_ratio])
-    ax_rules.set_subplotspec(gs[0])
-    ax_tbl.set_subplotspec(gs[1])
+    total_runs = len(failed_rows) + len(passed_rows)
+    fail_pct = (len(failed_rows) / total_runs * 100.0) if total_runs else 0.0
+    headline = (
+        f"Primary cause: {rules[0]['text']} ({rules[0]['coverage']*100:.1f}% of failures, lift {rules[0]['lift']:.1f}x)"
+        if rules else "No dominant input rule isolated."
+    )
+    fig.suptitle(
+        f"Failure Root-Cause Analysis: {target_status_col}\n"
+        f"{len(failed_rows)}/{total_runs} failed ({fail_pct:.1f}%) — {headline}",
+        fontsize=11, fontweight="bold", y=0.98,
+    )
 
-    tbl = ax_tbl.table(cellText=table_data, colLabels=col_headers,
-                       loc="center", cellLoc="center")
+    # Left Panel: Dynamically Spaced Rule Cards
+    ax_rules.axis("off")
+    ax_rules.set_title("Ranked Failure Causes", fontsize=10, fontweight="bold", pad=10)
+    if rules:
+        step = min(0.24, 0.92 / len(rules))
+        for i, r in enumerate(rules):
+            y_top = 0.96 - i * step
+            box_h = step * 0.86
+            rect = plt.Rectangle(
+                (0.0, y_top - box_h), 1.0, box_h,
+                transform=ax_rules.transAxes,
+                facecolor="#fde8e8" if i == 0 else "#f3f4f6",
+                edgecolor="#d62728" if i == 0 else "#cbd5e1",
+                linewidth=1.2 if i == 0 else 0.8,
+                alpha=0.75, zorder=0,
+            )
+            ax_rules.add_patch(rect)
+            ax_rules.text(0.03, y_top - 0.015, f"#{i+1}  {r['text']}",
+                          fontsize=9.5, fontweight="bold", color="#111827", va="top", transform=ax_rules.transAxes)
+            ax_rules.text(
+                0.03, y_top - box_h * 0.42,
+                f"Covers {r['coverage']*100:.0f}% of failures ({r['fail_n']} fail / {r['pass_n']} pass) | Lift {r['lift']:.1f}x",
+                fontsize=8.2, color="#374151", va="top", transform=ax_rules.transAxes,
+            )
+            if r["top_reason"]:
+                short = r["top_reason"].split("|")[0][:68]
+                ax_rules.text(0.03, y_top - box_h * 0.72, f"Observed: {short}",
+                              fontsize=7.8, color="#6b7280", style="italic", va="top", transform=ax_rules.transAxes)
+    else:
+        ax_rules.text(0.5, 0.5, "No dominant input rule isolated", ha="center", va="center", fontsize=10)
+
+    # Right Panel: Failed Runs Table
+    ax_tbl.axis("off")
+    tbl = ax_tbl.table(cellText=table_data, colLabels=col_headers, loc="center", cellLoc="center")
     tbl.auto_set_font_size(False)
     tbl.set_fontsize(8.5)
     tbl.auto_set_column_width(col=list(range(len(col_headers))))
 
     base_h = tbl[0, 0].get_height() * 1.45
-    for (row_idx, col_idx), cell in tbl.get_celld().items():
-        cell.set_edgecolor("#cccccc")
-        cell.PAD = 0.06
-        
-        if row_idx == 0:
+    primary_col = rules[0]["col"] if rules else None
+    for (r_idx, c_idx), cell in tbl.get_celld().items():
+        cell.set_edgecolor("#d1d5db")
+        cell.PAD = 0.05
+        if r_idx == 0:
             cell.set_height(base_h)
-            cell.set_facecolor("#2b2b2b")
+            cell.set_facecolor("#1f2937")
             cell.set_text_props(color="white", weight="bold")
         else:
-            n_lines = row_line_counts[row_idx - 1]
-            cell.set_height(base_h * (0.75 + 0.55 * n_lines))
-            if row_idx % 2 == 1:
-                cell.set_facecolor("#f9f9f9")
-                
-            if col_idx == len(col_headers) - 1:
+            cell.set_height(base_h * (0.75 + 0.55 * row_lines[r_idx - 1]))
+            if r_idx % 2 == 1:
+                cell.set_facecolor("#f9fafb")
+            if c_idx == len(col_headers) - 1:
                 cell.get_text().set_ha("left")
-                cell.PAD = 0.04
-            
-            if rules and col_idx >= 2 and col_idx < 2 + len(table_param_cols):
-                col_name = table_param_cols[col_idx - 2]
-                rule0 = rules[0]
-                if rule0["col"] == col_name:
-                    cell.set_facecolor("#fde8e8")
+            if primary_col and 2 <= c_idx < 2 + len(table_param_cols) and table_param_cols[c_idx - 2] == primary_col:
+                cell.set_facecolor("#fde8e8")
 
-    tbl_title = f"Failed Runs (sorted by cause priority — showing {len(display_rows)} of {len(failed_rows)})"
+    tbl_title = f"Failed Runs (top {len(display_rows)} of {len(failed_rows)} by cause priority)"
     if csv_save_path:
-        tbl_title += f"\nFull list: {os.path.basename(csv_save_path)}"
+        tbl_title += f"\nFull CSV: {csv_save_path.name}"
     ax_tbl.set_title(tbl_title, fontsize=9.5, pad=8)
 
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(save_path, dpi=150)
-    #plt.close(fig)
     return fig
 
+
 def render_all_plots(
-    all_rows,
-    rows_by_corner,
-    corner_order,
-    metric_cols,
-    results_plot_list,
-    run_results_dir,
-    netlist_name,
-    status_plot_type="auto",
-    show_plots=True,
+    all_rows: list[dict],
+    rows_by_corner: dict[str, list[dict]],
+    corner_order: list[str],
+    metric_cols: list[str],
+    plot_specs: list[PlotSpec],
+    run_results_dir: Path,
+    netlist_name: str,
+    status_plot_type: str = "auto",
+    show_plots: bool = True,
 ):
-    numeric_cols = [c for c in metric_cols if not is_status_column(c)]
-    failure_reason_col = f"failure_reason_{status_columns_suffix}"
-    row_status_col = f"row_{status_columns_suffix}"
+    plt, FuncFormatter = _get_pyplot(interactive=show_plots)
 
-    status_cols = [
-        c for c in metric_cols
-        if is_status_column(c) and c != failure_reason_col
-    ]
-    if row_status_col in status_cols:
-        status_cols = [row_status_col] + [c for c in status_cols if c != row_status_col]
+    status_cols = [c for c in metric_cols if is_status_col(c) and c != FAILURE_REASON_COL]
+    if ROW_STATUS_COL in status_cols:
+        status_cols = [ROW_STATUS_COL] + [c for c in status_cols if c != ROW_STATUS_COL]
 
-    results_dict = {}
-    for mc in numeric_cols:
-        vals = []
-        for r in all_rows:
-            if mc in r and r[mc] != "":
-                try:
-                    vals.append(float(r[mc]))
-                except (ValueError, TypeError):
-                    pass
-        if vals:
-            results_dict[mc] = vals
-
-    any_plotted = False
-
-    if results_plot_list:
+    figs = []
+    if plot_specs:
         if len(corner_order) > 1:
-            pvt_svg = os.path.join(run_results_dir, f"{netlist_name}_pvt_comparison.svg")
-            if plot_pvt_comparison(rows_by_corner, corner_order, results_plot_list, pvt_svg) is not None:
-                print(f"Saved PVT comparison plot -> {pvt_svg}")
-                any_plotted = True
+            p = run_results_dir / f"{netlist_name}_pvt_comparison.svg"
+            f = plot_pvt_comparison(plt, rows_by_corner, corner_order, plot_specs, p)
+            if f:
+                print(f"Saved PVT comparison -> {p}")
+                figs.append(f)
 
         if len(all_rows) > 1:
-            hist_svg = os.path.join(run_results_dir, f"{netlist_name}_histograms.svg")
+            p = run_results_dir / f"{netlist_name}_histograms.svg"
             prefix = "Pooled PVT+MC: " if len(corner_order) > 1 else ""
-            if plot_histograms(results_dict, results_plot_list, hist_svg, title_prefix=prefix) is not None:
-                print(f"Saved histogram plot -> {hist_svg}")
-                any_plotted = True
+            f = plot_histograms(plt, FuncFormatter, all_rows, plot_specs, p, prefix=prefix)
+            if f:
+                print(f"Saved histograms -> {p}")
+                figs.append(f)
 
     if status_cols:
-        #analyze_failure_root_causes(rows_by_corner, corner_order, metric_cols)
-        status_svg = os.path.join(run_results_dir, f"{netlist_name}_status.svg")
-        if plot_status_results(
-            rows_by_corner,
-            corner_order,
-            status_cols,
-            status_svg,
-            plot_type=status_plot_type,
-        ) is not None:
-            print(f"Saved status plot -> {status_svg}")
-            any_plotted = True
-            
-        
-        fail_svg = os.path.join(run_results_dir, f"{netlist_name}_failure_analysis.svg")
-        fail_csv = os.path.join(run_results_dir, f"{netlist_name}_failed_rows.csv")
-        if plot_failure_analysis(
-            rows_by_corner=rows_by_corner,
-            corner_order=corner_order,
-            metric_cols=metric_cols,
-            save_path=fail_svg,
-            csv_save_path=fail_csv,
-            target_status_col=row_status_col,
-            max_rules=50,
-            min_coverage=0.10,
-            max_pass_share=0.25,
-        )  is not None:
-            print(f"Saved failure analysis plot -> {fail_svg}")
-            print(f"Saved failed rows CSV -> {fail_csv}")
-            any_plotted = True
+        p = run_results_dir / f"{netlist_name}_status.svg"
+        f = plot_status_results(plt, rows_by_corner, corner_order, status_cols, p, plot_type=status_plot_type)
+        if f:
+            print(f"Saved status plot -> {p}")
+            figs.append(f)
 
-    if show_plots and any_plotted:
+        fail_svg = run_results_dir / f"{netlist_name}_failure_analysis.svg"
+        fail_csv = run_results_dir / f"{netlist_name}_failed_rows.csv"
+        f = plot_failure_analysis(plt, rows_by_corner, corner_order, metric_cols, fail_svg, fail_csv)
+        if f:
+            print(f"Saved failure analysis -> {fail_svg}")
+            print(f"Saved failed rows CSV  -> {fail_csv}")
+            figs.append(f)
+
+    if show_plots and figs:
         plt.show()
-    
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(
-        description="Run parallel ngspice Monte Carlo / PVT simulations or redraw the latest saved results."
-    )
-    parser.add_argument(
-        "netlist",
-        help="Path to schematic or netlist (e.g., simulations/inv_tb.sch or simulations/inv_tb.spice)",
-    )
-    parser.add_argument(
-        "-s", "--show",
-        action="store_true",
-        help="Skip simulations; load and redraw the latest saved results for this netlist.",
-    )
-    parser.add_argument(
-        "--status-plot",
-        choices=["auto", "bar", "pie"],
-        default="auto",
-        help="Status chart style (default: auto -> 'bar' for multi-corner PVT, 'pie' for single corner).",
-    )
-    return parser.parse_args()
-
-
-def main():
-    global simulations_dir
-    args = parse_args()
-
-    start_time = time.time()
-
-    # Resolve netlist name and paths
-    netlist_path, _ = os.path.splitext(args.netlist)
-    netlist_name = os.path.basename(netlist_path)
-    simulations_dir = os.path.dirname(args.netlist)
-    netlist_path_name = netlist_path + ".spice"
-    results_dir = os.path.join(simulations_dir, "results") if simulations_dir else "results"
-
-    # === SHOW-ONLY MODE (-s): load latest results and redraw ===
-    if args.show:
-        try:
-            run_results_dir, latest_csv = find_latest_results_dir(results_dir, netlist_name)
-        except FileNotFoundError as e:
-            print(f"Error: {e}")
-            sys.exit(1)
-
-        print(f"Info: Loading latest results from {run_results_dir}")
-
-        # Prefer current .spice for updated plot/unit definitions; fall back to run snapshot
-        snapshot_file = os.path.join(run_results_dir, f"{netlist_name}_netlist_snapshot.spice")
-        netlist = ""
-        if os.path.isfile(netlist_path_name):
-            with open(netlist_path_name, "r") as f:
-                netlist = f.read()
-        elif os.path.isfile(snapshot_file):
-            print(f"Info: Using netlist snapshot {snapshot_file}")
-            with open(snapshot_file, "r") as f:
-                netlist = f.read()
-        else:
-            print("Warning: Neither netlist nor snapshot found; plotting all numeric columns without units.")
-
-        results_plot_list = []
-        filter_rules = {}
-        extra_param_names = []
-        netlist_corner_order = []
-        if netlist:
-            pvt_combos, extra_param_names, _ = parse_pvt_config(netlist)
-            netlist_corner_order = [cfg["label"] for cfg in pvt_combos]
-            results_plot_list, filter_rules = parse_plot_config(netlist)
-
-        with open(latest_csv, "r", newline="") as f:
-            reader = csv.DictReader(f, delimiter=";")
-            merged_fieldnames = list(reader.fieldnames or [])
-            all_rows = list(reader)
-
-        if not all_rows:
-            print(f"Error: Latest CSV file is empty: {latest_csv}")
-            sys.exit(1)
-
-        meta_cols = {"pvt_corner", "process", "temp", "vdd", *extra_param_names}
-        metric_cols = [c for c in merged_fieldnames if c not in meta_cols]
-
-        # Backfill status columns in memory if loading an older CSV that predates status tracking
-        if filter_rules and not any(is_status_column(c) for c in metric_cols):
-            for row in all_rows:
-                numeric_row = {}
-                for col in metric_cols:
-                    try:
-                        numeric_row[col] = float(row[col])
-                    except (ValueError, TypeError, KeyError):
-                        pass
-                reject_reason = check_reject_rules(numeric_row, filter_rules)
-                for k, v in numeric_row.items():
-                    if is_status_column(k):
-                        row[k] = v
-                        if k not in metric_cols:
-                            metric_cols.append(k)
-                row_status_col = f"row_{status_columns_suffix}"
-                row[row_status_col] = fail_string if reject_reason else pass_string
-                if row_status_col not in metric_cols:
-                    metric_cols.append(row_status_col)
-
-        if not results_plot_list:
-            results_plot_list = [(c, "") for c in metric_cols if not is_status_column(c)]
-
-        rows_by_corner: dict[str, list[dict]] = {}
-        csv_corner_order = []
-        for row in all_rows:
-            lbl = row.get("pvt_corner", "nominal")
-            if lbl not in rows_by_corner:
-                rows_by_corner[lbl] = []
-                csv_corner_order.append(lbl)
-            rows_by_corner[lbl].append(row)
-
-        corner_order = [c for c in netlist_corner_order if c in rows_by_corner] + [
-            c for c in csv_corner_order if c not in netlist_corner_order
-        ]
-
-        print_terminal_summary(rows_by_corner, corner_order, metric_cols, results_plot_list)
-        render_all_plots(
-            all_rows,
-            rows_by_corner,
-            corner_order,
-            metric_cols,
-            results_plot_list,
-            run_results_dir,
-            netlist_name,
-            status_plot_type=args.status_plot,
-            show_plots=True,
-        )
-        print(f"\nResults folder: {run_results_dir}")
-        return
-
-    # === SIMULATION MODE ===
-    run_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    if not os.path.exists(netlist_path_name):
-        print("Error: Netlist file " + netlist_path_name + " not found.")
-        sys.exit(1)
-    with open(netlist_path_name, "r") as f:
-        netlist = f.read()
-
-    # Create a new timestamped folder inside results/ (preserves all previous runs)
-    run_folder_name = f"{netlist_name}_{run_timestamp}"
-    run_results_dir = os.path.join(results_dir, run_folder_name)
-    os.makedirs(run_results_dir, exist_ok=True)
-    print(f"Info: Saving results to {run_results_dir}")
-
-    # Save snapshot of exact netlist used for this run
-    snapshot_file = os.path.join(run_results_dir, f"{netlist_name}_netlist_snapshot.spice")
-    with open(snapshot_file, "w") as snap_f:
-        snap_f.write(netlist)
-
-    final_result_file = os.path.join(run_results_dir, f"{netlist_name}_mc_results.csv")
-    pvt_summary_file = os.path.join(run_results_dir, f"{netlist_name}_pvt_summary.csv")
-    parse_error_log_file = os.path.join(run_results_dir, f"{netlist_name}_parse_errors.log")
-
-    # get nr_workers from netlist
-    match = re.search(r"^[ \t]*\*\*nr_workers[ \t]*=[ \t]*(\d+)[ \t]*$", netlist, re.MULTILINE)
-    if match:
-        nr_workers = int(match.group(1).strip())
     else:
-        print("Info: **nr_workers statement not found or erroneous, setting it to 10.")
-        nr_workers = 10
+        for f in figs:
+            plt.close(f)
 
-    # get nr_mc_sims from netlist (runs per PVT corner)
-    match = re.search(r"^[ \t]*\*\*nr_mc_sims[ \t]*=[ \t]*(\d+)[ \t]*$", netlist, re.MULTILINE)
-    if match:
-        nr_mc_sims = int(match.group(1).strip())
-    else:
-        print("Info: **nr_mc_sims statement not found or erroneous, setting it to 100.")
-        nr_mc_sims = 100
 
-    # get optional max_failures per worker task from netlist
-    match = re.search(r"^[ \t]*\*\*max_failures[ \t]*=[ \t]*(\d+)[ \t]*$", netlist, re.MULTILINE)
-    if match:
-        max_failures = int(match.group(1).strip())
-    else:
-        max_failures = DEFAULT_MAX_FAILURES
+# ---------------------------------------------------------------------------
+# Summary, History Lookup & CLI
+# ---------------------------------------------------------------------------
+def print_terminal_summary(
+    rows_by_corner: dict[str, list[dict]],
+    corner_order: list[str],
+    metric_cols: list[str],
+    plot_specs: list[PlotSpec],
+    skipped_by_corner: Counter | None = None,
+):
+    print("\n=== PVT / MC SUMMARY ===")
+    numeric_cols = [c for c in metric_cols if not is_status_col(c)]
+    specs = plot_specs or [PlotSpec(c) for c in numeric_cols]
 
-    # parse PVT corners (process, temp, vdd, and any **pvt_param)
-    pvt_combos, extra_param_names, pvt_enabled = parse_pvt_config(netlist)
-    if pvt_enabled:
-        print(
-            f"Info: PVT sweep enabled -> {len(pvt_combos)} corner(s) x {nr_mc_sims} run(s)/corner "
-            f"= {len(pvt_combos) * nr_mc_sims} total target runs"
-        )
-    else:
-        print(f"Info: Single corner ({pvt_combos[0]['label']}) x {nr_mc_sims} MC run(s)")
-
-    # get plot parameters, optional [unit], and optional status filters (e.g., **dc_gain,<8)
-    results_plot_list, filter_rules = parse_plot_config(netlist)
-    if not results_plot_list:
-        print("Info: No results plot parameter settings found.")
-
-    if filter_rules:
-        rule_summary = ", ".join(
-            f"{var} ({' OR '.join(f'{op}{val:g}' for op, val in rules)})"
-            for var, rules in filter_rules.items()
-        )
-        print(f"Info: Active status filters (max_failures={max_failures}/task): {rule_summary}")
-
-    # Build parallel tasks so all nr_workers cores stay busy across PVT corners and MC runs
-    base_seed = int(start_time * 1000) % 2147483646 + 1
-    tasks_per_corner = max(1, min(nr_mc_sims, math.ceil(nr_workers / len(pvt_combos))))
-    worker_inputs = []
-    task_id = 0
-    for pvt_cfg in pvt_combos:
-        for run_count in chunk_counts(nr_mc_sims, tasks_per_corner):
-            worker_inputs.append(
-                (
-                    task_id,
-                    run_count,
-                    base_seed,
-                    netlist,
-                    netlist_name,
-                    run_results_dir,
-                    pvt_cfg,
-                    filter_rules,
-                    max_failures,
+    for lbl in corner_order:
+        c_rows = rows_by_corner.get(lbl, [])
+        parts = []
+        for s in specs:
+            vals = _lookup_metric_values(c_rows, s.name)
+            if not vals:
+                parts.append(f"{s.name}=N/A")
+                continue
+            arr = np.array(vals, dtype=float)
+            if arr.size == 1:
+                parts.append(f"{s.name}={format_si(arr[0], s.unit)}")
+            else:
+                parts.append(
+                    f"{s.name}={format_si(arr.mean(), s.unit)} "
+                    f"[{format_si(arr.min(), s.unit)} .. {format_si(arr.max(), s.unit)}]"
                 )
-            )
-            task_id += 1
 
-    pool_size = min(nr_workers, len(worker_inputs))
-    with Pool(pool_size) as pool:
-        worker_outputs = pool.map(run_worker, worker_inputs)
+        pass_str = ""
+        if any(ROW_STATUS_COL in r for r in c_rows):
+            passed = sum(1 for r in c_rows if str(r.get(ROW_STATUS_COL, "")).strip().upper() == PASS_STR)
+            pass_str = f", pass={passed}/{len(c_rows)}"
+        skip_str = f", skip={skipped_by_corner[lbl]}" if skipped_by_corner is not None else ""
+        print(f"  [{lbl}] (n={len(c_rows)}{skip_str}{pass_str}): " + " | ".join(parts))
 
-    all_parse_errors = []
-    total_skipped = 0
-    total_skip_reasons = Counter()
-    skipped_by_corner = Counter()
-    part_files = []
 
-    for pvt_label, part_file, errs, skipped, reasons in worker_outputs:
-        part_files.append(part_file)
-        all_parse_errors.extend(errs)
-        total_skipped += skipped
-        skipped_by_corner[pvt_label] += skipped
-        total_skip_reasons.update(reasons)
+def find_latest_results_dir(results_root: Path, netlist_name: str) -> tuple[Path, Path]:
+    if not results_root.is_dir():
+        raise FileNotFoundError(f"Results directory not found: {results_root}")
+    ts_re = re.compile(rf"^{re.escape(netlist_name)}_(\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}})$")
+    candidates = []
+    for entry in results_root.iterdir():
+        if not entry.is_dir():
+            continue
+        m = ts_re.match(entry.name)
+        csv_path = entry / f"{netlist_name}_mc_results.csv"
+        if m and csv_path.is_file():
+            candidates.append((m.group(1), entry, csv_path))
+    if not candidates:
+        raise FileNotFoundError(f"No completed run found for '{netlist_name}' in {results_root}")
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1], candidates[0][2]
 
-    if all_parse_errors:
-        with open(parse_error_log_file, "w") as log_f:
-            log_f.write("\n".join(all_parse_errors) + "\n")
-        print(f"Logged {len(all_parse_errors)} parse/simulation warning(s) to {parse_error_log_file}")
 
-    all_rows = []
-    merged_fieldnames = []
-    for part_file in part_files:
-        if os.path.exists(part_file):
-            with open(part_file, "r", newline="") as part:
-                reader = csv.DictReader(part, delimiter=";")
-                if reader.fieldnames:
-                    for fname in reader.fieldnames:
-                        if fname not in merged_fieldnames:
-                            merged_fieldnames.append(fname)
-                    for row in reader:
-                        all_rows.append(row)
-            os.remove(part_file)
-
-    total_target = len(pvt_combos) * nr_mc_sims
-    print(f"Collected {len(all_rows)}/{total_target} valid runs | Skipped/failed: {total_skipped}")
-    if total_skip_reasons:
-        breakdown = ", ".join(f"{k}: {v}" for k, v in total_skip_reasons.most_common())
-        print(f"Skip breakdown -> {breakdown}")
-
-    if merged_fieldnames and all_rows:
-        with open(final_result_file, "w", newline="") as out:
-            writer = csv.DictWriter(out, fieldnames=merged_fieldnames, delimiter=";", restval="0.0")
-            writer.writeheader()
-            writer.writerows(all_rows)
-    else:
-        print("Error: No valid simulation results were collected. Check the error logs in " + run_results_dir)
-        sys.exit(1)
-
-    # Group rows by PVT corner and write PVT summary CSV + terminal summary
-    meta_cols = {"pvt_corner", "process", "temp", "vdd", *extra_param_names}
-    metric_cols = [c for c in merged_fieldnames if c not in meta_cols]
-    numeric_metric_cols = [c for c in metric_cols if not is_status_column(c)]
-    rows_by_corner: dict[str, list[dict]] = {cfg["label"]: [] for cfg in pvt_combos}
-    for row in all_rows:
-        rows_by_corner.setdefault(row["pvt_corner"], []).append(row)
-
-    row_status_col = f"row_{status_columns_suffix}"
-    has_row_status = row_status_col in metric_cols
+def write_pvt_summary_csv(
+    out_path: Path,
+    corners: list[PvtCorner],
+    rows_by_corner: dict[str, list[dict]],
+    extra_param_names: list[str],
+    numeric_cols: list[str],
+    has_row_status: bool,
+    nr_mc_sims: int,
+    skipped_by_corner: Counter,
+):
+    fields = ["pvt_corner", "process", "temp", "vdd", *extra_param_names, "n_valid", "n_skipped"]
+    if has_row_status:
+        fields.extend(["n_passed", "n_failed", "pass_rate_pct"])
+    for mc in numeric_cols:
+        fields.extend([f"{mc}_mean", f"{mc}_std", f"{mc}_min", f"{mc}_max"] if nr_mc_sims > 1 else [mc])
 
     summary_rows = []
-    summary_fields = ["pvt_corner", "process", "temp", "vdd", *extra_param_names, "n_valid", "n_skipped"]
-    if has_row_status:
-        summary_fields.extend(["n_passed", "n_failed", "pass_rate_pct"])
-    for mc in numeric_metric_cols:
-        if nr_mc_sims > 1:
-            summary_fields.extend([f"{mc}_mean", f"{mc}_std", f"{mc}_min", f"{mc}_max"])
-        else:
-            summary_fields.append(mc)
-
-    for cfg in pvt_combos:
-        lbl = cfg["label"]
-        c_rows = rows_by_corner.get(lbl, [])
+    for cfg in corners:
+        c_rows = rows_by_corner.get(cfg.label, [])
         srow = {
-            "pvt_corner": lbl,
-            "process": cfg["process_disp"],
-            "temp": cfg["temp_disp"],
-            "vdd": cfg["vdd_disp"],
+            "pvt_corner": cfg.label,
+            "process": cfg.process_disp,
+            "temp": cfg.temp_disp,
+            "vdd": cfg.vdd_disp,
+            **cfg.extra_params,
             "n_valid": len(c_rows),
-            "n_skipped": skipped_by_corner[lbl],
+            "n_skipped": skipped_by_corner[cfg.label],
         }
-        for ek in extra_param_names:
-            srow[ek] = cfg["extra_params"][ek]
-
         if has_row_status:
-            n_pass = sum(1 for r in c_rows if str(r.get(row_status_col, "")).strip().upper() == pass_string)
-            n_fail = sum(1 for r in c_rows if str(r.get(row_status_col, "")).strip().upper() == fail_string)
-            srow["n_passed"] = n_pass
-            srow["n_failed"] = n_fail
-            srow["pass_rate_pct"] = f"{(n_pass / len(c_rows) * 100.0):.2f}" if c_rows else "nan"
-
-        for mc in numeric_metric_cols:
-            vals = [float(r[mc]) for r in c_rows if mc in r and r[mc] != ""]
+            n_pass = sum(1 for r in c_rows if str(r.get(ROW_STATUS_COL, "")).strip().upper() == PASS_STR)
+            n_fail = sum(1 for r in c_rows if str(r.get(ROW_STATUS_COL, "")).strip().upper() == FAIL_STR)
+            srow.update({
+                "n_passed": n_pass,
+                "n_failed": n_fail,
+                "pass_rate_pct": f"{(n_pass / len(c_rows) * 100.0):.2f}" if c_rows else "nan",
+            })
+        for mc in numeric_cols:
+            vals = _lookup_metric_values(c_rows, mc)
             if not vals:
                 if nr_mc_sims > 1:
                     srow[f"{mc}_mean"] = srow[f"{mc}_std"] = srow[f"{mc}_min"] = srow[f"{mc}_max"] = "nan"
@@ -2161,32 +1537,251 @@ def main():
                 srow[mc] = f"{vals[0]:.6g}"
         summary_rows.append(srow)
 
-    with open(pvt_summary_file, "w", newline="") as sf:
-        writer = csv.DictWriter(sf, fieldnames=summary_fields, delimiter=";")
+    with out_path.open("w", newline="", encoding="utf-8") as sf:
+        writer = csv.DictWriter(sf, fieldnames=fields, delimiter=";")
         writer.writeheader()
         writer.writerows(summary_rows)
 
-    corner_order = [cfg["label"] for cfg in pvt_combos]
-    print_terminal_summary(rows_by_corner, corner_order, metric_cols, results_plot_list, skipped_by_corner)
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run parallel ngspice Monte Carlo / PVT sweeps or re-plot saved results."
+    )
+    parser.add_argument("netlist", help="Path to schematic or netlist (e.g. simulations/tb.sch or tb.spice)")
+    parser.add_argument("-s", "--show", action="store_true", help="Skip simulation and re-plot the latest saved run.")
+    parser.add_argument("-w", "--workers", type=int, default=None, help="Override **nr_workers from netlist.")
+    parser.add_argument("-n", "--runs", type=int, default=None, help="Override **nr_mc_sims (runs per corner).")
+    parser.add_argument("--max-failures", type=int, default=None, help="Override **max_failures per worker task.")
+    parser.add_argument("--seed", type=int, default=None, help="Fixed RNG seed for reproducible runs.")
+    parser.add_argument("--retry-spec-fails", action="store_true", help="Retry spec-failing runs instead of logging them as FAILED.")
+    parser.add_argument("--no-plot", action="store_true", help="Save SVG plots without opening GUI windows (headless-safe).")
+    parser.add_argument("--dry-run", action="store_true", help="Print detected PVT corners, rules, and task plan without running ngspice.")
+    parser.add_argument("--status-plot", choices=["auto", "bar", "pie"], default="auto", help="Status chart style.")
+    return parser.parse_args()
+
+
+def run_show_mode(args: argparse.Namespace, spice_path: Path, results_root: Path, netlist_name: str):
+    try:
+        run_results_dir, latest_csv = find_latest_results_dir(results_root, netlist_name)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
+
+    print(f"Info: Loading latest results from {run_results_dir}")
+    snapshot = run_results_dir / f"{netlist_name}_netlist_snapshot.spice"
+    netlist_text = (
+        spice_path.read_text(encoding="utf-8") if spice_path.is_file()
+        else (snapshot.read_text(encoding="utf-8") if snapshot.is_file() else "")
+    )
+
+    plot_specs, filter_rules, extra_names, netlist_corners = [], {}, [], []
+    if netlist_text:
+        corners, extra_names, _ = parse_pvt_config(netlist_text)
+        netlist_corners = [c.label for c in corners]
+        plot_specs, filter_rules = parse_plot_config(netlist_text)
+
+    with latest_csv.open("r", newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh, delimiter=";")
+        fieldnames = list(reader.fieldnames or [])
+        all_rows = list(reader)
+
+    if not all_rows:
+        print(f"Error: Empty CSV file: {latest_csv}")
+        sys.exit(1)
+
+    meta_cols = {"pvt_corner", "process", "temp", "vdd", *extra_names}
+    metric_cols = [c for c in fieldnames if c not in meta_cols]
+
+    # Backfill status columns if CSV predates status tracking
+    if filter_rules and not any(is_status_col(c) for c in metric_cols):
+        for row in all_rows:
+            numeric_row = {c: _to_float_or_nan(row.get(c)) for c in metric_cols if not is_status_col(c)}
+            evaluate_spec_rules(numeric_row, filter_rules)
+            for k, v in numeric_row.items():
+                if is_status_col(k):
+                    row[k] = v
+                    if k not in metric_cols:
+                        metric_cols.append(k)
+
+    if not plot_specs:
+        plot_specs = [PlotSpec(c) for c in metric_cols if not is_status_col(c)]
+
+    rows_by_corner: dict[str, list[dict]] = {}
+    csv_corners: list[str] = []
+    for row in all_rows:
+        lbl = row.get("pvt_corner", "nominal")
+        if lbl not in rows_by_corner:
+            rows_by_corner[lbl] = []
+            csv_corners.append(lbl)
+        rows_by_corner[lbl].append(row)
+
+    corner_order = [c for c in netlist_corners if c in rows_by_corner] + [c for c in csv_corners if c not in netlist_corners]
+    print_terminal_summary(rows_by_corner, corner_order, metric_cols, plot_specs)
+    render_all_plots(
+        all_rows, rows_by_corner, corner_order, metric_cols, plot_specs,
+        run_results_dir, netlist_name, status_plot_type=args.status_plot, show_plots=not args.no_plot,
+    )
+    print(f"\nResults folder: {run_results_dir}")
+
+
+def main():
+    args = parse_args()
+    t0 = time.time()
+
+    input_path = Path(args.netlist).resolve()
+    netlist_name = input_path.stem
+    sim_dir = input_path.parent
+    spice_path = input_path.with_suffix(".spice")
+    results_root = sim_dir / "results"
+
+    if args.show:
+        run_show_mode(args, spice_path, results_root, netlist_name)
+        return
+
+    if not spice_path.is_file():
+        print(f"Error: Netlist file not found: {spice_path}")
+        sys.exit(1)
+
+    netlist_text = spice_path.read_text(encoding="utf-8")
+
+    nr_workers, _ = parse_int_directive(netlist_text, "nr_workers", DEFAULT_WORKERS)
+    nr_mc_sims, _ = parse_int_directive(netlist_text, "nr_mc_sims", DEFAULT_MC_SIMS)
+    max_failures, _ = parse_int_directive(netlist_text, "max_failures", DEFAULT_MAX_FAILURES)
+
+    if args.workers is not None:
+        nr_workers = max(1, args.workers)
+    if args.runs is not None:
+        nr_mc_sims = max(1, args.runs)
+    if args.max_failures is not None:
+        max_failures = max(1, args.max_failures)
+
+    corners, extra_names, pvt_enabled = parse_pvt_config(netlist_text)
+    plot_specs, filter_rules = parse_plot_config(netlist_text)
+
+    total_target = len(corners) * nr_mc_sims
+    mode_desc = f"{len(corners)} PVT corner(s) x {nr_mc_sims} run(s)" if pvt_enabled else f"Single corner ({corners[0].label}) x {nr_mc_sims} MC run(s)"
+    print(f"Info: {mode_desc} = {total_target} target runs | workers={nr_workers}")
+
+    if filter_rules:
+        rule_str = ", ".join(f"{v} ({' OR '.join(f'{op}{t:g}' for op, t in r)})" for v, r in filter_rules.items())
+        print(f"Info: Spec rules: {rule_str}")
+
+    if args.dry_run:
+        print("\n=== DRY RUN PREVIEW ===")
+        for idx, c in enumerate(corners, 1):
+            _, warns = apply_pvt_to_netlist(netlist_text, c)
+            warn_txt = f"  [WARN: {'; '.join(warns)}]" if warns else ""
+            print(f"  {idx:3d}. {c.label}{warn_txt}")
+        print(f"\nPlot metrics: {', '.join(f'{s.name} [{s.unit}]' if s.unit else s.name for s in plot_specs) or '(none)'}")
+        return
+
+    run_ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    run_results_dir = results_root / f"{netlist_name}_{run_ts}"
+    run_results_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Info: Results folder -> {run_results_dir}")
+
+    (run_results_dir / f"{netlist_name}_netlist_snapshot.spice").write_text(netlist_text, encoding="utf-8")
+
+    base_seed = args.seed if args.seed is not None else (int(t0 * 1000) % 2_147_483_646 + 1)
+    tasks_per_corner = max(1, min(nr_mc_sims, math.ceil(nr_workers / len(corners))))
+    tasks: list[WorkerTask] = []
+    for c in corners:
+        for count in chunk_counts(nr_mc_sims, tasks_per_corner):
+            tasks.append(
+                WorkerTask(
+                    task_id=len(tasks),
+                    target_runs=count,
+                    base_seed=base_seed,
+                    base_netlist=netlist_text,
+                    netlist_name=netlist_name,
+                    sim_dir=sim_dir,
+                    run_results_dir=run_results_dir,
+                    corner=c,
+                    filter_rules=filter_rules,
+                    max_failures=max_failures,
+                    retry_spec_fails=args.retry_spec_fails,
+                )
+            )
+
+    pool_size = min(nr_workers, len(tasks))
+    worker_results: list[WorkerResult] = []
+    with Pool(pool_size) as pool:
+        for done_idx, res in enumerate(pool.imap_unordered(run_worker, tasks), 1):
+            worker_results.append(res)
+            elapsed = time.time() - t0
+            print(
+                f"  [{done_idx:>{len(str(len(tasks)))}}/{len(tasks)}] {res.corner_label} | "
+                f"valid={res.valid_count}/{res.target_runs} | skip={res.skipped} | {elapsed:.1f}s"
+            )
+
+    all_warnings: list[str] = []
+    total_skipped = 0
+    total_skip_reasons: Counter = Counter()
+    skipped_by_corner: Counter = Counter()
+    all_rows: list[dict] = []
+    merged_fields: list[str] = []
+
+    for res in worker_results:
+        all_warnings.extend(res.warnings)
+        total_skipped += res.skipped
+        skipped_by_corner[res.corner_label] += res.skipped
+        total_skip_reasons.update(res.skip_reasons)
+        if res.part_file.is_file():
+            with res.part_file.open("r", newline="", encoding="utf-8") as pf:
+                reader = csv.DictReader(pf, delimiter=";")
+                for fn in reader.fieldnames or []:
+                    if fn not in merged_fields:
+                        merged_fields.append(fn)
+                all_rows.extend(reader)
+            res.part_file.unlink()
+
+    if all_warnings:
+        err_log = run_results_dir / f"{netlist_name}_parse_errors.log"
+        err_log.write_text("\n".join(all_warnings) + "\n", encoding="utf-8")
+        print(f"Logged {len(all_warnings)} warning(s) -> {err_log}")
+
+    print(f"\nCollected {len(all_rows)}/{total_target} valid runs | Skipped: {total_skipped}")
+    if total_skip_reasons:
+        print("Skip breakdown -> " + ", ".join(f"{k}: {v}" for k, v in total_skip_reasons.most_common()))
+
+    if not all_rows or not merged_fields:
+        print(f"Error: No valid simulation results collected. Check logs in {run_results_dir}")
+        sys.exit(1)
+
+    final_csv = run_results_dir / f"{netlist_name}_mc_results.csv"
+    with final_csv.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=merged_fields, delimiter=";", restval="")
+        writer.writeheader()
+        writer.writerows(all_rows)
+
+    meta_cols = {"pvt_corner", "process", "temp", "vdd", *extra_names}
+    metric_cols = [c for c in merged_fields if c not in meta_cols]
+    numeric_cols = [c for c in metric_cols if not is_status_col(c)]
+
+    rows_by_corner: dict[str, list[dict]] = {c.label: [] for c in corners}
+    for row in all_rows:
+        rows_by_corner.setdefault(row["pvt_corner"], []).append(row)
+
+    summary_csv = run_results_dir / f"{netlist_name}_pvt_summary.csv"
+    write_pvt_summary_csv(
+        summary_csv, corners, rows_by_corner, extra_names, numeric_cols,
+        has_row_status=(ROW_STATUS_COL in metric_cols),
+        nr_mc_sims=nr_mc_sims,
+        skipped_by_corner=skipped_by_corner,
+    )
+
+    corner_order = [c.label for c in corners]
+    print_terminal_summary(rows_by_corner, corner_order, metric_cols, plot_specs, skipped_by_corner)
 
     render_all_plots(
-        all_rows,
-        rows_by_corner,
-        corner_order,
-        metric_cols,
-        results_plot_list,
-        run_results_dir,
-        netlist_name,
-        status_plot_type=args.status_plot,
-        show_plots=True,
+        all_rows, rows_by_corner, corner_order, metric_cols, plot_specs,
+        run_results_dir, netlist_name, status_plot_type=args.status_plot, show_plots=not args.no_plot,
     )
-    end_time = time.time()
-    runtime = end_time - start_time
-    hours = int(runtime // 3600)
-    minutes = int((runtime % 3600) // 60)
-    seconds = int(runtime % 60)
-    print(f"\nResults folder: {run_results_dir}")
-    print(f"Runtime: {hours:02}:{minutes:02}:{seconds:02}")
+
+    runtime = int(time.time() - t0)
+    print(f"\nResults CSV    : {final_csv}")
+    print(f"PVT Summary CSV: {summary_csv}")
+    print(f"Runtime        : {runtime // 3600:02d}:{(runtime % 3600) // 60:02d}:{runtime % 60:02d}")
 
 
 if __name__ == "__main__":

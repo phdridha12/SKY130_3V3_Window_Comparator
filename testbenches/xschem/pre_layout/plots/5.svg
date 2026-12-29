@@ -14,51 +14,51 @@
 v-sweep
 </text>
 <text stroke="none" fill="black" font-size="16" x="10" y="16">
-dc2: 05_dc_psrr_sweep
+dc2: "05_dc_psrr_sweep"
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M50 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="25" y="728">
-1.050
+0.950
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M142 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="117" y="728">
-1.060
+0.960
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M234 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="209" y="728">
-1.070
+0.970
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M326 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="301" y="728">
-1.080
+0.980
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M418 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="393" y="728">
-1.090
+0.990
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M510 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="485" y="728">
-1.100
+1.000
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M602 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="577" y="728">
-1.110
+1.010
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M694 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="669" y="728">
-1.120
+1.020
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M786 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="761" y="728">
-1.130
+1.030
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M878 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="853" y="728">
-1.140
+1.040
 </text>
 <path stroke="black" stroke-dasharray="1,2" d="M970 704l0 -640"/>
 <text stroke="none" fill="black" font-size="16" x="945" y="728">
-1.150
+1.050
 </text>
 <text stroke="none" fill="black" font-size="16" x="614" y="752">
 V
@@ -106,10 +106,10 @@ V
 <text stroke="none" fill="black" font-size="16" x="516" y="32">
 vout_min
 </text>
-<path stroke="red" d="M50 704l460 0 1 -480 459 0"/>
+<path stroke="red" d="M50 704l449 0 1 -480 470 0"/>
 <path stroke="blue" d="M50 23l46 0"/>
 <text stroke="none" fill="black" font-size="16" x="106" y="32">
 v(vout)
 </text>
-<path stroke="blue" d="M50 704l461 0 1 -576 458 0"/>
+<path stroke="blue" d="M50 704l445 0 1 -576 474 0"/>
 </svg>

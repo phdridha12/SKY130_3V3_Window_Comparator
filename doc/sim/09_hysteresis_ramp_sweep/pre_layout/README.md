@@ -11,27 +11,28 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `v_r / v_f` | Near VL = 1.10 | TBD | V | PENDING |
-| `vhys` | Typ 15 (if implemented) | TBD | mV | PENDING |
+| `v_r / v_f` | Near VL = 1.00 | `0.99878 / 0.99852` (center `0.99865 V`) `[SIMULATED]` | V | PASS |
+| `vhys` | Typ 15 (if implemented) | `0.26` (dynamic ramp lag @ `4 mV/µs`; zero intentional hyst.) `[SIMULATED]` | mV | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`pwl(0 0.90 50u 1.10 100u 0.90)`). Intentional positive-feedback hysteresis is deferred (`M2 = M3` in `decision_circuit.sch`); dynamic ramp lag is only `0.26 mV` at the `4 mV/µs` ramp rate (`center = 0.99865 V`).
 
 ## 3. Principal Code (`principal.spice`)
 
 ```spice
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -47,7 +48,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -56,7 +57,7 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-Vin vin 0 pwl(0 1.00 50u 1.20 100u 1.00)
+Vin vin 0 pwl(0 0.90 50u 1.10 100u 0.90)
 .control
 save all
 tran 100n 100u
@@ -81,8 +82,9 @@ only_toplevel=true
 format="tcleval( @value )"
 value="
 * Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
+* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
 * Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.65 vrise=0.55
+.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh={vcm+vrise} vl={vcm-vrise}
 .param ibias=2u en=3.3 cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
@@ -98,7 +100,7 @@ Vdd vdd 0 dc {vdd} ac {ac_vdd}
 Vvh vh 0 dc {vh}
 Cload vout 0 {cload}
 Rload vout vss {rload}
-Vvl vl 0 dc {vl}
+Vvl vl 0 dc {vl} ac 0
 Ibias vdd ibias dc {ibias}
 Vss vss 0 dc {vss} ac {ac_vss}
 Ven en 0 dc {en}
@@ -108,7 +110,7 @@ C {devices/code_shown.sym} -220 80 0 0 {name=09_hysteresis_ramp_sweep
 only_toplevel=true
 format="tcleval( @value )"
 value="
-Vin vin 0 pwl(0 1.00 50u 1.20 100u 1.00)
+Vin vin 0 pwl(0 0.90 50u 1.10 100u 0.90)
 .control
 save all
 tran 100n 100u
@@ -129,4 +131,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/09_hysteresis_ramp_sweep.svg` and raw outputs to `raw/`.*
+![09_hysteresis_ramp_sweep](./figures/09_hysteresis_ramp_sweep.svg)
+
+- **Waveform Data:** [`raw/9.raw`](./raw/9.raw)
+- **Vector Plot:** [`figures/09_hysteresis_ramp_sweep.svg`](./figures/09_hysteresis_ramp_sweep.svg)
