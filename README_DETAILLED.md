@@ -20,7 +20,6 @@ This block ports and scales our validated $1.2\,\text{V}$ Chipalooza 2 window co
 * **Submission:** Chipalooza Challenge #4 — Open Circuit Design (`tiny` slot: $200\,\mu\text{m} \times 200\,\mu\text{m}$)
 * **Designer:** FARAH RIDHA
 * **Design Proposal:** [`doc/Proposal_Wind_Comp_3v3.pdf`](doc/Proposal_Wind_Comp_3v3.pdf) (LaTeX source: [`doc/proposal/chipalooza4_proposal_Farah_ridha.tex`](doc/proposal/chipalooza4_proposal_Farah_ridha.tex))
-* **Engineering Notes:** [`doc/notes/PORTING_GUIDE_IHP_TO_SKY130.md`](doc/notes/PORTING_GUIDE_IHP_TO_SKY130.md) · [`doc/notes/SIZING_GM_ID.md`](doc/notes/SIZING_GM_ID.md)
 * **Prior Baseline (1.2V IHP):** [https://github.com/phdridha12/sg13cmos5l_Wind_Comp](https://github.com/phdridha12/sg13cmos5l_Wind_Comp)
 * **Repository Reference:** [https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator](https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator)
 * **License:** Solderpad Hardware License v2.1 (`Apache-2.0 WITH SHL-2.1`)
@@ -298,9 +297,6 @@ SKY130_Wind_Comp_3V3/
 │   │   ├── chipalooza4_proposal_Farah_ridha.pdf
 │   │   ├── Makefile
 │   │   └── build_proposal.py
-│   ├── notes/                  # Engineering porting & gm/ID sizing reference notes
-│   │   ├── PORTING_GUIDE_IHP_TO_SKY130.md
-│   │   └── SIZING_GM_ID.md
 │   └── sim/                    # 27 Modular Verification Suites (Pre-Layout vs. PEX)
 │       ├── README.md                           # Master Verification Report (Pre vs. PEX)
 │       ├── principal_block.spice               # Shared 3.3V sky130A environment & parameters

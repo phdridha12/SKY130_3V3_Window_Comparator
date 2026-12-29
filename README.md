@@ -89,7 +89,6 @@ xschem --rcfile schematic/xschem/xschemrc schematic/xschem/wind_comp/wind_comp_t
 * [`schematic/xschem/`](./schematic/xschem/) — Xschem schematics & symbols (`wind_comp`, `comparator`, `decision_circuit`, `final_stage_ota`, testbenches)
 * [`doc/sim/`](./doc/sim/) — All 27 verification suites (archived waveforms, SVG plots, CSVs & per-suite reports)
 * [`doc/Proposal_Wind_Comp_3v3.pdf`](./doc/Proposal_Wind_Comp_3v3.pdf) — Chipalooza Challenge #4 design proposal ([LaTeX source](./doc/proposal/))
-* [`doc/notes/`](./doc/notes/) — Porting guide ([`PORTING_GUIDE_IHP_TO_SKY130.md`](./doc/notes/PORTING_GUIDE_IHP_TO_SKY130.md)) & $g_m/I_D$ sizing notes ([`SIZING_GM_ID.md`](./doc/notes/SIZING_GM_ID.md))
 * [`testbenches/`](./testbenches/) — Parallel `ngspice` PVT/MC engine & Xschem simulation directories
 * [`layout/`](./layout/) · [`pex/`](./pex/) · [`verification/`](./verification/) · [`final/`](./final/) — Physical layout, PEX, DRC/LVS, and tapeout deliverables
 * [`README_DETAILLED.md`](./README_DETAILLED.md) — Complete technical documentation & full 27-suite verification tables
