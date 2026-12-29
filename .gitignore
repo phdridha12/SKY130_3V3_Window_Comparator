@@ -47,6 +47,7 @@ SiliconBridge_PDK_Transfer/
 *.nda
 private/
 local_notes/
+doc/notes/
 
 # =============================================================================
 # 4. Local Backups & Temporary Editor Files
