@@ -1,3 +1,70 @@
+# =============================================================================
+# 1. Secrets, Credentials & Environment Files (NEVER commit)
+# =============================================================================
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.netrc
+id_rsa*
+id_ed25519*
+.ssh/
+secrets/
+credentials/
+*secret*
+*credential*
+*apikey*
+*api_key*
+
+# =============================================================================
+# 2. Local IDE, AI Agent & OS Configs (may contain local/personal paths)
+# =============================================================================
+.vscode/
+.idea/
+.cursor/
+.claude/
+.gemini/
+.agent/
+*.code-workspace
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# =============================================================================
+# 3. Private / Proprietary PDK / External Local Projects
+# =============================================================================
+/SiliconBridge_PDK_Transfer
+SiliconBridge_PDK_Transfer/
+*ihp_proprietary*
+*sg13g2_proprietary*
+*.pdk_secret
+*.pdk_private
+*.nda
+private/
+local_notes/
+
+# =============================================================================
+# 4. Local Backups & Temporary Editor Files
+# =============================================================================
+backups/
+schematic/xschem_backup_*/
+*_backup*
+*_legacy_backup*
+*.bak
+*.orig
+*.tmp
+*.save
+*.swp
+*~
+
+# =============================================================================
+# 5. EDA, Simulation, DRC/LVS/PEX & Python/Node Build Artifacts
+# =============================================================================
 drc_run_*
 lvs_run_*
 drc_*.tcl
@@ -6,20 +73,24 @@ pex_*.tcl
 *.vcd
 *.raw
 *.log
-*.pyc
 *.ext
-*.swp
-.DS_Store
-__pycache__/
 runs/
-backups/
 sim_build/
 /schematic/xschem/simulations
 /testbenches/xschem/simulations
 /testbenches/xschem/pre_layout/simulations/pvt_full_results
-/SiliconBridge_PDK_Transfer
+/testbenches/xschem/pre_layout/simulations/results/
+/testbenches/xschem/post_layout/simulations/results/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+node_modules/
 
-# LaTeX intermediate build artifacts
+# =============================================================================
+# 6. LaTeX Intermediate Build Artifacts
+# =============================================================================
 *.aux
 *.bbl
 *.blg
@@ -29,8 +100,3 @@ sim_build/
 *.synctex.gz
 *.toc
 doc/proposal/build/
-
-# Protect any local proprietary PDK paths if referenced
-*ihp_proprietary*
-*sg13g2_proprietary*
-*.pdk_secret
