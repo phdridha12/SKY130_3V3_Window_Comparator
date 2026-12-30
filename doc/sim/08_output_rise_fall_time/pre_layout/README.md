@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `trise (10-90%)` | <= 4.0 (Typ 2.0) | `1.670` `[SIMULATED]` | ns | PASS |
-| `tfall (90-10%)` | <= 4.0 (Typ 2.0) | `1.374` `[SIMULATED]` | ns | PASS |
+| `trise (10-90%)` | <= 4.0 (Typ 2.0) | `1.680` `[SIMULATED]` | ns | PASS |
+| `tfall (90-10%)` | <= 4.0 (Typ 2.0) | `1.379` `[SIMULATED]` | ns | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`10%–90%` between `0.33 V` and `2.97 V`, `CL = 0.1 pF`). Both `tR = 1.67 ns` and `tF = 1.37 ns` beat both the `2.0 ns` typical target and `4.0 ns` max spec.
+Verified via real `ngspice-47` (`10%–90%` between `0.33 V` and `2.97 V`, `CL = 0.1 pF`). Both `tR = 1.68 ns` and `tF = 1.38 ns` beat both the `2.0 ns` typical target and `4.0 ns` max spec.
 
 ## 3. Principal Code (`principal.spice`)
 

@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `cmrr_db` | >= 50 (Typ 60) | `79.55` `[SIMULATED]` | dB | PASS |
-| `vos2 - vos1` | Minimize shift | `+0.20` (`-1.25 mV @ 2.70 V` vs `-1.45 mV @ 0.80 V`) `[SIMULATED]` | mV | PASS |
+| `cmrr_db` | >= 50 (Typ 60) | `85.58` `[SIMULATED]` | dB | PASS |
+| `vos2 - vos1` | Minimize shift | `+0.10` (`-1.35 mV @ 2.70 V` vs `-1.45 mV @ 0.80 V`) `[SIMULATED]` | mV | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`100 µV` DC sweeps at `VL = 0.80 V` and `VL = 2.70 V`, `ΔVCM = 1.90 V`). Measured `vos2 = -1.25 mV` (`vt2 = 2.69875 V`, archived in `raw/4.raw`) and `ΔVOS = +0.20 mV`, yielding `CMRR = 79.55 dB` (`+29.6 dB` above the `50 dB` min spec and `+19.6 dB` above `60 dB` typical).
+Verified via real `ngspice-47` (`100 µV` DC sweeps at `VL = 0.80 V` and `VL = 2.70 V`, `ΔVCM = 1.90 V`). Longer `L = 1.0 µm` input pair + `L = 2.2 µm` PMOS mirror in `S15_FINAL2` improved CMRR by `+6 dB`: `vos1 = -1.45 mV` (`vt1 = 0.79855 V`), `vos2 = -1.35 mV` (`vt2 = 2.69865 V`), `ΔVOS = +0.10 mV`, yielding **`CMRR = 85.58 dB`** (`+35.6 dB` above the `50 dB` min spec).
 
 ## 3. Principal Code (`principal.spice`)
 

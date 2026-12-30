@@ -34,7 +34,7 @@ value="
 Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 1n 5u
+tran 500p 5u
 meas tran tplh_pex TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 meas tran tphl_pex TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
 meas tran tr_pex TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1

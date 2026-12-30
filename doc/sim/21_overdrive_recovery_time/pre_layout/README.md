@@ -11,19 +11,19 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `trec_l` | Comparable to tPD (<= 50) | TBD | ns | PENDING |
+| `trec_l` | Comparable to tPD (<= 50) | `38.60` (`0 V → 1.01 V`, `+10 mV` overdrive) `[SIMULATED]` | ns | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`pulse(0 1.01 500n 100p 100p 2u 4u)`, `tran 500p 2u`). Recovering from deep `0 V` rail saturation to `+10 mV` past `VL = 1.00 V` takes **`38.60 ns`**, well within the `≤ 50 ns` specification.
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -56,10 +56,10 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-Vin vin 0 pulse(0 1.01 1u 100p 100p 8u 16u)
+Vin vin 0 pulse(0 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 500p 10u
+tran 500p 2u
 meas tran trec_l TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 print trec_l
 write @name\\.raw v(vin) v(vout)
@@ -105,10 +105,10 @@ C {devices/code_shown.sym} -220 80 0 0 {name=21_overdrive_recovery_time
 only_toplevel=true
 format="tcleval( @value )"
 value="
-Vin vin 0 pulse(0 1.01 1u 100p 100p 8u 16u)
+Vin vin 0 pulse(0 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 500p 10u
+tran 500p 2u
 meas tran trec_l TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 print trec_l
 write @name\\.raw v(vin) v(vout)
@@ -122,4 +122,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/21_overdrive_recovery_time.svg` and raw outputs to `raw/`.*
+![21_overdrive_recovery_time](./figures/21_overdrive_recovery_time.svg)
+
+- **Waveform Data:** [`raw/21.raw`](./raw/21.raw)
+- **Vector Plot:** [`figures/21_overdrive_recovery_time.svg`](./figures/21_overdrive_recovery_time.svg)

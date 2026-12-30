@@ -1,0 +1,94 @@
+<?xml version="1.0" standalone="yes"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1"
+  width="100%" height="100%" viewBox="0 0 1024 768"
+  style="fill: none; font-family: Helvetica;
+ font: Helvetica;
+">
+
+<!-- Creator: NGspice -->
+
+<rect x="0" y="0" width="1024" height="768" fill="white" stroke="none"/>
+<text stroke="none" fill="black" font-size="16" x="358" y="752">
+frequency
+</text>
+<text stroke="none" fill="black" font-size="16" x="10" y="16">
+ac1: "26_input_leakage_and_cin"
+</text>
+<path stroke="black" d="M60 704l0 -640"/>
+<text stroke="none" fill="black" font-size="16" x="40" y="728">
+10^3
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M99 704l0 -640M128 704l0 -640M149 704l0 -640M167 704l0 -640M182 704l0 -640M196 704l0 -640M207 704l0 -640M217 704l0 -640M227 704l0 -640M235 704l0 -640M243 704l0 -640M250 704l0 -640M257 704l0 -640"/>
+<path stroke="black" stroke-dasharray="1,2" d="M264 704l0 -640M270 704l0 -640M275 704l0 -640M280 704l0 -640"/>
+<path stroke="black" d="M286 704l0 -640"/>
+<text stroke="none" fill="black" font-size="16" x="266" y="728">
+10^4
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M325 704l0 -640M354 704l0 -640M375 704l0 -640M393 704l0 -640M408 704l0 -640M422 704l0 -640M433 704l0 -640M443 704l0 -640M453 704l0 -640M461 704l0 -640M469 704l0 -640M476 704l0 -640M483 704l0 -640"/>
+<path stroke="black" stroke-dasharray="1,2" d="M490 704l0 -640M496 704l0 -640M501 704l0 -640M506 704l0 -640"/>
+<path stroke="black" d="M512 704l0 -640"/>
+<text stroke="none" fill="black" font-size="16" x="492" y="728">
+10^5
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M551 704l0 -640M580 704l0 -640M601 704l0 -640M619 704l0 -640M634 704l0 -640M648 704l0 -640M659 704l0 -640M669 704l0 -640M679 704l0 -640M687 704l0 -640M695 704l0 -640M702 704l0 -640M709 704l0 -640"/>
+<path stroke="black" stroke-dasharray="1,2" d="M716 704l0 -640M722 704l0 -640M727 704l0 -640M732 704l0 -640"/>
+<path stroke="black" d="M738 704l0 -640"/>
+<text stroke="none" fill="black" font-size="16" x="718" y="728">
+10^6
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M777 704l0 -640M806 704l0 -640M827 704l0 -640M845 704l0 -640M860 704l0 -640M874 704l0 -640M885 704l0 -640M895 704l0 -640M905 704l0 -640M913 704l0 -640M921 704l0 -640M928 704l0 -640M935 704l0 -640"/>
+<path stroke="black" stroke-dasharray="1,2" d="M942 704l0 -640M948 704l0 -640M953 704l0 -640M958 704l0 -640"/>
+<path stroke="black" d="M964 704l0 -640"/>
+<text stroke="none" fill="black" font-size="16" x="944" y="728">
+10^7
+</text>
+<text stroke="none" fill="black" font-size="16" x="614" y="752">
+Hz
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 704l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="712">
+58.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 624l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="632">
+58.5
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 544l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="552">
+59.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 464l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="472">
+59.5
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 384l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="392">
+60.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 304l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="312">
+60.5
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 224l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="232">
+61.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 144l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="152">
+61.5
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M60 64l904 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="72">
+62.0
+</text>
+<text stroke="none" fill="black" font-size="16" x="10" y="32">
+f     
+</text>
+<path stroke="red" d="M452 23l45 0"/>
+<text stroke="none" fill="black" font-size="16" x="507" y="32">
+cin
+</text>
+<path stroke="red" d="M60 117l542 0 12 1 22 0 12 1 11 0 22 2 12 1 22 2 12 2 22 6 12 4 11 4 11 6 11 8 12 9 11 11 11 14 12 17 11 21 11 25 12 30 11 35 11 41 11 46 12 53 11 57 11 61 12 64 11 64"/>
+</svg>

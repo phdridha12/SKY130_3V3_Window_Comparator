@@ -106,10 +106,10 @@ V
 <text stroke="none" fill="black" font-size="16" x="516" y="32">
 vout_min
 </text>
-<path stroke="red" d="M50 704l449 0 1 -480 470 0"/>
+<path stroke="red" d="M50 704l448 0 1 -480 471 0"/>
 <path stroke="blue" d="M50 23l46 0"/>
 <text stroke="none" fill="black" font-size="16" x="106" y="32">
 v(vout)
 </text>
-<path stroke="blue" d="M50 704l445 0 1 -576 474 0"/>
+<path stroke="blue" d="M50 704l444 0 1 -576 475 0"/>
 </svg>

@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `iq_tot` | Typ ~13.6 (6 uA/comp) | `17.46` (`@ Vin = 1.20 V`) `[SIMULATED]` | uA | PASS |
-| `pstat` | <= 90 (Typ 45) | `57.62` (range `46.46–61.19 µW` over `0–3.3 V`) `[SIMULATED]` | uW | PASS |
+| `iq_tot` | Typ ~13.6 (6 uA/comp) | `22.06` (`@ Vin = 1.20 V`) `[SIMULATED]` | uA | PASS |
+| `pstat` | <= 90 (Typ 45) | `72.79` (range `61.73–75.25 µW` over `0–3.3 V`) `[SIMULATED]` | uW | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`) after converting `final_stage_ota` to an NMOS-input / PMOS-load 5T OTA. Eliminating the `buf_1` input headroom clamp (so `net2` swings full `0 V ↔ VDD`) and removing the `M5/M6` bias translator cut static power by **34%** from baseline `86.85 µW` (and **28%** from Option 1 PMOS-OTA `79.60 µW`) down to **`57.62 µW`** (`IQ = 17.46 µA`), with peak power across the entire `0–3.3 V` sweep only `61.19 µW`.
+Verified via real `ngspice-47` (`VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`) with `S15_FINAL2` low-VOS/fast sizing (`comparator/M5 m=8`, `final_stage_ota/M5 m=6`, NMOS-input 5T OTA). Nominal quiescent power is **`72.79 µW`** (`IQ = 22.06 µA`, `17.2 µW` below the `90 µW` limit), with sweep range `61.73–75.25 µW` across `Vin = 0–3.3 V` and `62.06–82.93 µW` across all 45 PVT corners.
 
 ## 3. Principal Code (`principal.spice`)
 

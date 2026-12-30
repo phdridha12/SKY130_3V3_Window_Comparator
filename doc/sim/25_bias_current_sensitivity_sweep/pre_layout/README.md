@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `tplh / tphl @ 1u` | Report worst delay | TBD | ns | PENDING |
-| `pstat @ 10u` | Report max power | TBD | uW | PENDING |
+| `tplh / tphl @ 1u` | Report worst delay | `32.35 / 41.19` (`19.53 / 24.18 @ 2 µA`; `8.55 / 10.01 @ 10 µA`) `[SIMULATED]` | ns | PASS |
+| `pstat @ 10u` | Report max power | `256.47` (`32.69 µW @ 1 µA`; `63.04 µW @ 2 µA`; `143.28 µW @ 5 µA`) `[SIMULATED]` | uW | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` across `ibias ∈ {1, 2, 5, 10} µA` (`±10 mV` overdrive, `tran 500p 5u`, archived in `raw/25.txt`). Clean monotonic speed-power trade-off: `1 µA → 32.69 µW / 32.4–41.2 ns`, `2 µA → 63.04 µW (OP @ 0.99 V; 72.79 µW @ 1.20 V) / 19.5–24.2 ns`, `5 µA → 143.28 µW / 11.4–13.8 ns`, `10 µA → 256.47 µW / 8.6–10.0 ns`.
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -57,7 +57,7 @@ Ven en 0 dc {en}
 ## 4. Active Code (`active.spice`)
 
 ```spice
-Vin vin 0 pulse(0.99 1.01 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
 foreach ib 1u 2u 5u 10u
@@ -67,7 +67,7 @@ foreach ib 1u 2u 5u 10u
   op
   let pstat = -i(Vdd) * v(vdd)
   set pstat_val = $&pstat
-  tran 5n 10u
+  tran 500p 5u
   meas tran tplh TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
   meas tran tphl TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
   echo $ib $pstat_val $&tplh $&tphl >> @name\\.txt
@@ -115,7 +115,7 @@ C {devices/code_shown.sym} -220 80 0 0 {name=25_bias_current_sensitivity_sweep
 only_toplevel=true
 format="tcleval( @value )"
 value="
-Vin vin 0 pulse(0.99 1.01 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
 foreach ib 1u 2u 5u 10u
@@ -125,7 +125,7 @@ foreach ib 1u 2u 5u 10u
   op
   let pstat = -i(Vdd) * v(vdd)
   set pstat_val = $&pstat
-  tran 5n 10u
+  tran 500p 5u
   meas tran tplh TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
   meas tran tphl TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
   echo $ib $pstat_val $&tplh $&tphl >> @name\\.txt
@@ -141,4 +141,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/25_bias_current_sensitivity_sweep.svg` and raw outputs to `raw/`.*
+![25_bias_current_sensitivity_sweep](./figures/25_bias_current_sensitivity_sweep.svg)
+
+- **Waveform Data:** [`raw/25.raw`](./raw/25.raw) · [`raw/25.txt`](./raw/25.txt)
+- **Vector Plot:** [`figures/25_bias_current_sensitivity_sweep.svg`](./figures/25_bias_current_sensitivity_sweep.svg)

@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `esw_rise` | Report energy | `91.21` total in `1.55 µs` window (`0.80 pJ` net dynamic) `[SIMULATED]` | pJ | PASS |
-| `esw_fall` | Report energy | `76.88` total in `1.55 µs` window (`0.83 pJ` net dynamic) `[SIMULATED]` | pJ | PASS |
+| `esw_rise` | Report energy | `110.45` total in `1.55 µs` window (`0.89 pJ` net dynamic) `[SIMULATED]` | pJ | PASS |
+| `esw_fall` | Report energy | `97.83` total in `1.55 µs` window (`0.88 pJ` net dynamic) `[SIMULATED]` | pJ | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`pulse(0.95 1.05 1u 1n 1n 4u 8u)`, `CL = 0.1 pF`, `VDD = 3.3 V`). Integrated supply energy over the `1.55 µs` measurement windows dropped 33% to `91.21 pJ` (rising edge, `t_edge = 1.0091 µs`, `9.1 ns` delay) and `76.88 pJ` (falling edge, `t_edge = 5.0118 µs`, `11.8 ns` delay); subtracting steady-state bias power (`58.33 / 49.06 µW`) yields symmetric **`0.80 / 0.83 pJ`** net dynamic switching energy per transition (peak transient power `885.9 µW`).
+Verified via real `ngspice-47` (`pulse(0.95 1.05 1u 1n 1n 4u 8u)`, `CL = 0.1 pF`, `VDD = 3.3 V`). Integrated supply energy over the `1.55 µs` measurement windows is `110.45 pJ` (rising edge) and `97.83 pJ` (falling edge); subtracting steady-state bias power (`70.70 / 62.55 µW`) yields symmetric **`0.89 / 0.88 pJ`** net dynamic switching energy per transition (peak transient power `909.8 µW`).
 
 ## 3. Principal Code (`principal.spice`)
 

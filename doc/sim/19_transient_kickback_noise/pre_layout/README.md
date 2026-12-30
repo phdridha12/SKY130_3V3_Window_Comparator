@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `vkick_pos` | Minimize peak (<= 10) | TBD | mV | PENDING |
-| `vkick_neg` | Minimize peak (<= 10) | TBD | mV | PENDING |
+| `vkick_pos` | Minimize peak (<= 10) | `+0.092` (`+92.3 µV` @ `Rsrc = 10 kΩ`) `[SIMULATED]` | mV | PASS |
+| `vkick_neg` | Minimize peak (<= 10) | `-0.032` (`-32.5 µV` @ `Rsrc = 10 kΩ`) `[SIMULATED]` | mV | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`pulse(0.95 1.05 1u 1n 1n 4u 8u)` through `Rsrc = 10 kΩ`, `tran 500p 10u`). Because the continuous-time front end operates with constant tail bias (no clocked regeneration kickback), peak input disturbance is only **`+92.3 µV / −32.5 µV`** (`> 100×` below the `10 mV` limit).
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -129,4 +129,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/19_transient_kickback_noise.svg` and raw outputs to `raw/`.*
+![19_transient_kickback_noise](./figures/19_transient_kickback_noise.svg)
+
+- **Waveform Data:** [`raw/19.raw`](./raw/19.raw)
+- **Vector Plot:** [`figures/19_transient_kickback_noise.svg`](./figures/19_transient_kickback_noise.svg)

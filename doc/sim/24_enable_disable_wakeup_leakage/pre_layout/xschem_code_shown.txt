@@ -35,7 +35,8 @@ Vin vin 0 dc {vcm}
 .control
 save all
 alter @ven[pulse] = [ 0 3.3 500n 1n 1n 2u 4u ]
-tran 1n 4u
+alter @ibias[pulse] = [ 0 2u 500n 1n 1n 2u 4u ]
+tran 500p 4u
 let idd = -i(Vdd)
 meas tran istby FIND idd AT=400n
 meas tran twake TRIG v(en) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 RISE=1

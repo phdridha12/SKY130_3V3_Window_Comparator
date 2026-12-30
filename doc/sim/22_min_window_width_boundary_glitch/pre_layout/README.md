@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `Min Window (2 x vrise)` | Clean full-swing (<= 20) | TBD | mV | PENDING |
-| `Boundary Glitches` | 0 false pulses | TBD | count | PENDING |
+| `Min Window (2 x vrise)` | Clean full-swing (<= 20) | `10.0` (`vrise = 5 mV`, `Vout_pk = 3.317 V`, `pw = 1.60 µs`) `[SIMULATED]` | mV | PASS |
+| `Boundary Glitches` | 0 false pulses | `0` (`1` rise / `1` fall across `50, 25, 10, 5 mV` `vrise`) `[SIMULATED]` | count | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`pwl(0 1.00 50u 1.40)` across `vrise ∈ {50, 25, 10, 5} mV`, i.e., window widths `100, 50, 20, 10 mV`, archived in `raw/22.txt`). All 4 widths produce full `3.317 V` output pulses (`pw = 12.86, 6.60, 2.86, 1.60 µs`) with **0 boundary glitches** (`rises = 1, falls = 1` verified directly in `raw/22.raw`).
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -135,4 +135,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/22_min_window_width_boundary_glitch.svg` and raw outputs to `raw/`.*
+![22_min_window_width_boundary_glitch](./figures/22_min_window_width_boundary_glitch.svg)
+
+- **Waveform Data:** [`raw/22.raw`](./raw/22.raw) · [`raw/22.txt`](./raw/22.txt)
+- **Vector Plot:** [`figures/22_min_window_width_boundary_glitch.svg`](./figures/22_min_window_width_boundary_glitch.svg)

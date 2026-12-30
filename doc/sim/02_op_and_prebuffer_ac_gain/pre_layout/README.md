@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `avdc_db` | 35 - 55 (Typ 45; >= 35 min) | `56.44` (2-stage pre-buffer) `[SIMULATED]` | dB | PASS |
-| `f3db` | Report -3 dB BW | `5.18` MHz (`UGBW = 444.54 MHz`) `[SIMULATED]` | MHz | PASS |
+| `avdc_db` | 35 - 55 (Typ 45; >= 35 min) | `55.83` (2-stage pre-buffer) `[SIMULATED]` | dB | PASS |
+| `f3db` | Report -3 dB BW | `7.34` MHz (`UGBW = 293.45 MHz`) `[SIMULATED]` | MHz | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` probing pre-buffer analog node `v(xcomp1.x2.net2)` at `Vin = VL = 1.00 V` with the NMOS-input / PMOS-load `final_stage_ota`. Combined front-end + decision + 2nd-stage OTA delivers `56.44 dB` DC gain, `-3 dB` bandwidth `5.18 MHz` (62× wider than original baseline `84.08 kHz`), and `UGBW = 444.54 MHz` ahead of `sky130_fd_sc_hvl__buf_1`.
+Verified via real `ngspice-47` probing pre-buffer analog node `v(xcomp1.x2.net2)` at `Vin = VL = 1.00 V` with `S15_FINAL2` sizing (`M3/M2 = 0.892` sub-unity decision pair + NMOS-input / PMOS-load `final_stage_ota`). Combined pre-buffer stage achieves `55.83 dB` DC gain (`+20.8 dB` over `35 dB` min spec), `-3 dB` bandwidth `7.34 MHz`, and `UGBW = 293.45 MHz` ahead of `sky130_fd_sc_hvl__buf_1`.
 
 ## 3. Principal Code (`principal.spice`)
 

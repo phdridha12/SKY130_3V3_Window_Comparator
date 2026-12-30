@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `fmax @ CL=100f` | Swing >= 90% VDD | TBD | MHz | PENDING |
-| `fmax @ CL=1p` | Report max toggle | TBD | MHz | PENDING |
+| `fmax @ CL=100f` | Swing >= 90% VDD | `>= 40` (`3.309 Vpp` = `100% VDD` @ `40 MHz`) `[SIMULATED]` | MHz | PASS |
+| `fmax @ CL=1p` | Report max toggle | `20` (`3.280 Vpp` @ `20 MHz`; `2.306 Vpp` @ `40 MHz`) `[SIMULATED]` | MHz | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` across `28` load/frequency combinations (`CL ∈ {50 fF, 100 fF, 500 fF, 1 pF} × fin ∈ {100 kHz, 500 kHz, 1 MHz, 5 MHz, 10 MHz, 20 MHz, 40 MHz}`, archived in `raw/17.txt`). Full rail-to-rail swing (`≥ 90% VDD = 2.97 V`) holds up to **`40 MHz`** for `CL = 50 fF` (`3.318 Vpp`), `100 fF` (`3.309 Vpp`), and `500 fF` (`3.196 Vpp`), and up to **`20 MHz`** at heavy `1 pF` load (`3.280 Vpp`, rolling off to `2.306 Vpp` at `40 MHz`).
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -61,7 +61,7 @@ Vin vin 0 sin({vl} 0.05 {fin})
 .control
 save all
 foreach cl 50f 100f 500f 1p
-  foreach fr 100k 500k 1Meg 5Meg 10Meg
+  foreach fr 100k 500k 1Meg 5Meg 10Meg 20Meg 40Meg
     alterparam cload=$cl
     alterparam fin=$fr
     reset
@@ -122,7 +122,7 @@ Vin vin 0 sin({vl} 0.05 {fin})
 .control
 save all
 foreach cl 50f 100f 500f 1p
-  foreach fr 100k 500k 1Meg 5Meg 10Meg
+  foreach fr 100k 500k 1Meg 5Meg 10Meg 20Meg 40Meg
     alterparam cload=$cl
     alterparam fin=$fr
     reset
@@ -147,4 +147,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/17_max_toggle_freq_cl_sweep.svg` and raw outputs to `raw/`.*
+![17_max_toggle_freq_cl_sweep](./figures/17_max_toggle_freq_cl_sweep.svg)
+
+- **Waveform Data:** [`raw/17.raw`](./raw/17.raw) · [`raw/17.txt`](./raw/17.txt)
+- **Vector Plot:** [`figures/17_max_toggle_freq_cl_sweep.svg`](./figures/17_max_toggle_freq_cl_sweep.svg)

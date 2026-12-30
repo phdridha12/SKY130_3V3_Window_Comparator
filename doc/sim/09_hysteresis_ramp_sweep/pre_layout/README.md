@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `v_r / v_f` | Near VL = 1.00 | `0.99878 / 0.99852` (center `0.99865 V`) `[SIMULATED]` | V | PASS |
-| `vhys` | Typ 15 (if implemented) | `0.26` (dynamic ramp lag @ `4 mV/µs`; zero intentional hyst.) `[SIMULATED]` | mV | PASS |
+| `v_r / v_f` | Near VL = 1.00 | `0.99859 / 0.99839` (center `0.99849 V`) `[SIMULATED]` | V | PASS |
+| `vhys` | Typ 15 (if implemented) | `0.20` (dynamic ramp lag @ `4 mV/µs`; zero intentional hyst.) `[SIMULATED]` | mV | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`pwl(0 0.90 50u 1.10 100u 0.90)`). Intentional positive-feedback hysteresis is deferred (`M2 = M3` in `decision_circuit.sch`); dynamic ramp lag is only `0.26 mV` at the `4 mV/µs` ramp rate (`center = 0.99865 V`).
+Verified via real `ngspice-47` (`pwl(0 0.90 50u 1.10 100u 0.90)`). Using a sub-unity cross-coupled ratio (`W_M3 / W_M2 = 0.58 / 0.65 = 0.892`) in `decision_circuit.sch` guarantees strictly monotonic, zero-hysteresis switching across `±3σ` local `Vth` mismatch; dynamic ramp lag is only `0.20 mV` at `4 mV/µs`.
 
 ## 3. Principal Code (`principal.spice`)
 

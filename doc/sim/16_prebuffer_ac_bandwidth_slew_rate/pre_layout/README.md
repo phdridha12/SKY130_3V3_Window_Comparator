@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `ugbw` | Report UGBW | TBD | MHz | PENDING |
-| `sr_pos / sr_neg` | Report slew rate | TBD | V/us | PENDING |
+| `ugbw` | Report UGBW | `293.45` (`AVDC = 55.83 dB`, `f3dB = 7.34 MHz`) `[SIMULATED]` | MHz | PASS |
+| `sr_pos / sr_neg` | Report slew rate | `+665.80 / -434.23` (`tran 200p`, `±50 mV` step) `[SIMULATED]` | V/us | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` probing pre-buffer analog node `v(xcomp1.x2.net2)` with `ac dec 50 1 1G` and `tran 200p 2.5u`. Wide `UGBW = 293.45 MHz` and fast internal slew rates (`+665.8 / −434.2 V/µs`) drive `sky130_fd_sc_hvl__buf_1` rail-to-rail cleanly.
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -64,7 +64,7 @@ ac dec 50 1 1G
 let av_db = db(v(xcomp1.x2.net2))
 meas ac ugbw WHEN av_db=0 FALL=1
 set p_ac = $curplot
-tran 1n 2.5u
+tran 200p 2.5u
 let sr_vec = deriv(v(xcomp1.x2.net2))
 meas tran sr_pos MAX sr_vec FROM=150n TO=1u
 meas tran sr_neg MIN sr_vec FROM=1.15u TO=2u
@@ -119,7 +119,7 @@ ac dec 50 1 1G
 let av_db = db(v(xcomp1.x2.net2))
 meas ac ugbw WHEN av_db=0 FALL=1
 set p_ac = $curplot
-tran 1n 2.5u
+tran 200p 2.5u
 let sr_vec = deriv(v(xcomp1.x2.net2))
 meas tran sr_pos MAX sr_vec FROM=150n TO=1u
 meas tran sr_neg MIN sr_vec FROM=1.15u TO=2u
@@ -135,4 +135,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/16_prebuffer_ac_bandwidth_slew_rate.svg` and raw outputs to `raw/`.*
+![16_prebuffer_ac_bandwidth_slew_rate](./figures/16_prebuffer_ac_bandwidth_slew_rate.svg)
+
+- **Waveform Data:** [`raw/16.raw`](./raw/16.raw)
+- **Vector Plot:** [`figures/16_prebuffer_ac_bandwidth_slew_rate.svg`](./figures/16_prebuffer_ac_bandwidth_slew_rate.svg)

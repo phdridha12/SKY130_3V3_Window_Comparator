@@ -114,7 +114,7 @@ model=pfet_g5v0d10v5
 spiceprefix=X
 }
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} -760 280 0 0 {name=M2
-W=1.0
+W=0.75
 L=0.5
 nf=1
 mult=2
@@ -128,7 +128,7 @@ model=nfet_g5v0d10v5
 spiceprefix=X
 }
 C {sky130_fd_pr/nfet_g5v0d10v5.sym} -460 280 0 1 {name=M4
-W=1.0
+W=0.75
 L=0.5
 nf=1
 mult=2

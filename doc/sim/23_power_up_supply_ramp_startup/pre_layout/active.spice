@@ -3,6 +3,7 @@ Vin vin 0 dc {vcm}
 save all
 alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
 alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ibias[pwl] = [ 0 0 1u 2u 5u 2u ]
 tran 5n 5u
 meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 print t_startup

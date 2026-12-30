@@ -19,15 +19,15 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `VTH_L / VTH_H` | 1.000 / 1.400 nominal | `0.99705–0.99945` / `1.40055–1.40285` (nom `0.99865 / 1.40125`) `[SIMULATED]` | V | PASS |
-| `VOS (worst vos_l / vos_h)` | <= +-15 across 45 PVT | `-2.95 to -0.55` / `+0.55 to +2.85` (nom `-1.35 / +1.25`) `[SIMULATED]` | mV | PASS |
+| `VTH_L / VTH_H` | 1.000 / 1.400 nominal | `0.99665–0.99985` / `1.40025–1.40315` (nom `0.99855 / 1.40145`) `[SIMULATED]` | V | PASS |
+| `VOS (worst vos_l / vos_h)` | <= +-15 across 45 PVT | `-3.35 to -0.15` / `+0.25 to +3.15` (nom `-1.45 / +1.45`) `[SIMULATED]` | mV | PASS |
 | `VOH / VOL` | VOH >= 2.90 / VOL <= 0.10 | `2.99997–3.59999` / `7.03 nV–371.9 nV` `[SIMULATED]` | V | PASS |
-| `PSTAT` | <= 90 (Typ 45) | `46.00–69.38` (nom `57.62`, max `69.38 @ sf/125°C/3.6V`) `[SIMULATED]` | uW | PASS |
+| `PSTAT` | <= 90 (Typ 45) | `62.06–82.93` (nom `72.79`, max `82.93 @ ff/125°C/3.6V`) `[SIMULATED]` | uW | PASS |
 | `Overall Pass Rate` | 45 / 45 corners | `45 / 45` (`100.0%`, `0` failures) `[SIMULATED]` | % | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` across all **45 PVT corners** (`tt, ss, ff, sf, fs × −40, 27, 125 °C × 3.0, 3.3, 3.6 V`) using `testbenches/ngspice_parallel_mc.py` after upgrading `final_stage_ota` to an NMOS-input / PMOS-load 5T OTA (`M1,M3 W=0.8/L=0.5 m=2`; `M2,M4 W=1.0/L=0.5 m=2`; `M5 W=0.42/L=1.5 m=6`). **All 45 / 45 corners passed (100% yield, 0 failures)**: worst-case `PSTAT` dropped from `270.84 µW` (PMOS-input OTA `buf_1` crowbar) down to **`69.38 µW`** (`sf/125°C/3.6V`, `20.6 µW` below the `90 µW` spec), nominal `PSTAT` is `57.62 µW`, worst-case offset across all 45 corners is `|VOS| ≤ 2.95 mV` (`5×` below `±15 mV`), and `VOH/VOL` track the rails cleanly (`VOH ≥ VDD − 30 µV`, `VOL ≤ 372 nV`).
+Verified via real `ngspice-47` across all **45 PVT corners** (`tt, ss, ff, sf, fs × −40, 27, 125 °C × 3.0, 3.3, 3.6 V`) using `testbenches/ngspice_parallel_mc.py` with `S15_FINAL2` low-VOS/sub-25 ns sizing (`comparator` `M1,M3 = 1.2/2.2 m=2`, `M2,M4 = 4.0/1.0 m=4`, `M5 = 0.42/1.5 m=8`; `decision_circuit` `M1 = 2.4/2.2 nf=2`, `M2 = 0.65/0.75 m=2`, `M3 = 0.58/0.75 m=2`; `final_stage_ota` NMOS-input 5T OTA with `M2,M4 = 0.75/0.5 m=2`, `M5 = 0.42/1.5 m=6`). **All 45 / 45 corners passed (100% yield, 0 failures)**: worst-case `PSTAT` is **`82.93 µW`** (`ff/125°C/3.6V`, `7.1 µW` below the `90 µW` ceiling), nominal `PSTAT` is `72.79 µW`, worst-case offset across all 45 corners is `|VOS| ≤ 3.35 mV` (`4.5×` below `±15 mV`), and `VOH/VOL` track the rails cleanly (`VOH ≥ VDD − 30 µV`, `VOL ≤ 372 nV`).
 
 ## 3. Principal Code (`principal.spice`)
 

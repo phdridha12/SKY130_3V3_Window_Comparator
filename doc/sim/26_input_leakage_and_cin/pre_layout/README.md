@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `ileak` | Sub-nA leakage (<= 1 nA) | TBD | pA | PENDING |
-| `cin_1meg` | Report Cin @ 1 MHz | TBD | fF | PENDING |
+| `ileak` | Sub-nA leakage (<= 1 nA) | `0.00` (`< 1 fA` thick-oxide gate leakage) `[SIMULATED]` | pA | PASS |
+| `cin_1meg` | Report Cin @ 1 MHz | `61.60` (`<= 100 fF` spec; both `4.0/1.0 m=4` inputs) `[SIMULATED]` | fF | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`op` + `ac dec 20 1k 10Meg` at `Vin = 1.20 V`). Thick-oxide `g5v0d10v5` input gates exhibit **`0.00 pA`** DC leakage (`≪ 1 nA`) and total input capacitance **`61.60 fF`** at `1 MHz` (`≤ 100 fF` spec across both parallel comparator input gates).
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -131,4 +131,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/26_input_leakage_and_cin.svg` and raw outputs to `raw/`.*
+![26_input_leakage_and_cin](./figures/26_input_leakage_and_cin.svg)
+
+- **Waveform Data:** [`raw/26.raw`](./raw/26.raw)
+- **Vector Plot:** [`figures/26_input_leakage_and_cin.svg`](./figures/26_input_leakage_and_cin.svg)

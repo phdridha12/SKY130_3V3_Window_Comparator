@@ -107,7 +107,7 @@ v(vin)
 <text stroke="none" fill="black" font-size="16" x="106" y="32">
 v(vout)
 </text>
-<path stroke="blue" d="M50 704l448 0 1 -601 471 0"/>
+<path stroke="blue" d="M50 704l447 0 1 -601 472 0"/>
 <path stroke="#FFA500" d="M460 39l46 0"/>
 <text stroke="none" fill="black" font-size="16" x="516" y="48">
 v(vl)

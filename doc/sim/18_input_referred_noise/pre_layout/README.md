@@ -11,20 +11,20 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `inoise_total` | << 5 (< 1 mVrms) | TBD | mVrms | PENDING |
-| `onoise_total` | Report output RMS | TBD | mVrms | PENDING |
+| `inoise_total` | << 5 (< 1 mVrms) | `0.613` (`612.7 µVrms`, `1 Hz–100 MHz`) `[SIMULATED]` | mVrms | PASS |
+| `onoise_total` | Report output RMS | `131.34` (`v(xcomp1.x2.net2)` pre-buffer) `[SIMULATED]` | mVrms | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` (`noise v(xcomp1.x2.net2) Vin dec 50 1 100Meg`). Integrated input-referred RMS noise across `1 Hz–100 MHz` is **`0.613 mVrms`** (`< 1 mVrms` target and `24×` below the `±15 mV` offset spec), benefiting from the larger `S15_FINAL2` input diff pair (`16 µm²`) and PMOS mirror (`5.28 µm²`).
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -125,4 +125,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/18_input_referred_noise.svg` and raw outputs to `raw/`.*
+![18_input_referred_noise](./figures/18_input_referred_noise.svg)
+
+- **Waveform Data:** [`raw/18.raw`](./raw/18.raw)
+- **Vector Plot:** [`figures/18_input_referred_noise.svg`](./figures/18_input_referred_noise.svg)

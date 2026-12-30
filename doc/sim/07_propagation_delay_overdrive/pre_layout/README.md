@@ -19,12 +19,12 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `tplh` | <= 25 (Typ 12) | `13.44` `[SIMULATED]` | ns | PASS |
-| `tphl` | <= 25 (Typ 12) | `17.96` `[SIMULATED]` | ns | PASS |
+| `tplh` | <= 25 (Typ 12) | `19.52` `[SIMULATED]` | ns | PASS |
+| `tphl` | <= 25 (Typ 12) | `24.18` `[SIMULATED]` | ns | PASS |
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` at `±10 mV` overdrive (`0.99 V ↔ 1.01 V`, `ibias = 2 µA`, `CL = 0.1 pF`) with Option 1 sizing + NMOS-input / PMOS-load `final_stage_ota` (`M1,M3 W=0.8/L=0.5 m=2`; `M2,M4 W=1.0/L=0.5 m=2`; `M5 W=0.42/L=1.5 m=6`). Propagation delay dropped **17.7× / 13.6×** from original baseline `237.3 / 244.7 ns` down to **`tPLH = 13.44 ns` / `tPHL = 17.96 ns`** (and stays `≤ 20.7 ns` across `TT`, `SS/-40°C/3.0V`, `FF/125°C/3.6V`, and `SF/125°C/3.6V`). At `±50 mV` overdrive (Suite 11), switching delay drops to `9.1–11.8 ns`.
+Verified via real `ngspice-47` at `±10 mV` overdrive (`0.99 V ↔ 1.01 V`, `ibias = 2 µA`, `CL = 0.1 pF`) with `S15_FINAL2` low-VOS sizing (`comparator` `M1,M3 = 1.2/2.2 m=2`, `M2,M4 = 4.0/1.0 m=4`, `M5 = 0.42/1.5 m=8`; `decision_circuit` `M1 = 2.4/2.2 nf=2`, `M2 = 0.65/0.75 m=2`, `M3 = 0.58/0.75 m=2`; `final_stage_ota` `M2,M4 = 0.75/0.5 m=2`, `M5 = 0.42/1.5 m=6`). Both edges pass the `≤ 25 ns` target (**`tPLH = 19.52 ns`**, **`tPHL = 24.18 ns`**) while simultaneously cutting `σ_VOS` by `3.4×` for Monte Carlo yield.
 
 ## 3. Principal Code (`principal.spice`)
 

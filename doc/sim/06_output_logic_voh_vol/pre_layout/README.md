@@ -19,7 +19,7 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `voh` | >= 3.20 (VDD - 0.1) | `3.299985` `[SIMULATED]` | V | PASS |
+| `voh` | >= 3.20 (VDD - 0.1) | `3.299984` `[SIMULATED]` | V | PASS |
 | `vol` | <= 0.10 | `9.84e-9` (`9.84 nV`) `[SIMULATED]` | V | PASS |
 
 ## 2. Engineering Notes

@@ -1,0 +1,119 @@
+<?xml version="1.0" standalone="yes"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1"
+  width="100%" height="100%" viewBox="0 0 1024 768"
+  style="fill: none; font-family: Helvetica;
+ font: Helvetica;
+">
+
+<!-- Creator: NGspice -->
+
+<rect x="0" y="0" width="1024" height="768" fill="white" stroke="none"/>
+<text stroke="none" fill="black" font-size="16" x="358" y="752">
+v-sweep
+</text>
+<text stroke="none" fill="black" font-size="16" x="10" y="16">
+dc1: "15_transistor_intrinsic_speed_ft_gmid"
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="55" y="728">
+0.6
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M150 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="135" y="728">
+0.8
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M230 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="215" y="728">
+1.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M310 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="295" y="728">
+1.2
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M390 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="375" y="728">
+1.4
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M470 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="455" y="728">
+1.6
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M550 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="535" y="728">
+1.8
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M630 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="615" y="728">
+2.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M710 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="695" y="728">
+2.2
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M790 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="775" y="728">
+2.4
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M870 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="855" y="728">
+2.6
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M950 704l0 -639"/>
+<text stroke="none" fill="black" font-size="16" x="935" y="728">
+2.8
+</text>
+<text stroke="none" fill="black" font-size="16" x="614" y="752">
+V
+</text>
+<path stroke="black" d="M70 704l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="38" y="712">
+0.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 633l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="28" y="641">
+50.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 562l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="570">
+100.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 491l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="499">
+150.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 420l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="428">
+200.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 349l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="357">
+250.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 278l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="286">
+300.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 207l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="215">
+350.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 136l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="144">
+400.0
+</text>
+<path stroke="black" stroke-dasharray="1,2" d="M70 65l880 0"/>
+<text stroke="none" fill="black" font-size="16" x="18" y="73">
+450.0
+</text>
+<text stroke="none" fill="black" font-size="16" x="10" y="32">
+M     
+</text>
+<path stroke="red" d="M440 23l44 0"/>
+<text stroke="none" fill="black" font-size="16" x="494" y="32">
+ft_sw
+</text>
+<path stroke="red" d="M130 699l8 -2 8 -3 8 -4 8 -6 8 -7 8 -11 8 -16 8 -20 8 -27 8 -33 8 -40 8 -44 8 -46 8 -45 8 -42 8 -35 8 -30 8 -24 8 -19 8 -15 8 -11 8 -9 8 -7 8 -6 24 -12 8 -2 16 -6 40 -10 8 -1 16 -4 8 -1 8 -2 8 -1 8 -2 16 -2 8 -2 8 -1 8 -2"/>
+<path stroke="red" d="M506 149l24 -3 8 -2 32 -4 8 -2 136 -17 8 0 32 -4 8 0 24 -3 8 0 16 -2 8 0 8 -1 8 0 8 -1 8 0 8 -1 48 0 32 4 8 3"/>
+</svg>

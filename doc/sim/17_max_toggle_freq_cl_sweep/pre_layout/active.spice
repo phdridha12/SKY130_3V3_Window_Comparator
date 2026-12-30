@@ -2,7 +2,7 @@ Vin vin 0 sin({vl} 0.05 {fin})
 .control
 save all
 foreach cl 50f 100f 500f 1p
-  foreach fr 100k 500k 1Meg 5Meg 10Meg
+  foreach fr 100k 500k 1Meg 5Meg 10Meg 20Meg 40Meg
     alterparam cload=$cl
     alterparam fin=$fr
     reset

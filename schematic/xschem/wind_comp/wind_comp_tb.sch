@@ -581,7 +581,7 @@ C {code.sym} 540 -190 0 0 {name=14 only_toplevel=false value="
 Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 1n 5u
+tran 500p 5u
 meas tran tplh_pex TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 meas tran tphl_pex TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
 meas tran tr_pex TRIG v(vout) VAL=0.33 RISE=1 TARG v(vout) VAL=2.97 RISE=1
@@ -637,7 +637,7 @@ ac dec 50 1 1G
 let av_db = db(v(xcomp1.x2.net2))
 meas ac ugbw WHEN av_db=0 FALL=1
 set p_ac = $curplot
-tran 1n 2.5u
+tran 200p 2.5u
 let sr_vec = deriv(v(xcomp1.x2.net2))
 meas tran sr_pos MAX sr_vec FROM=150n TO=1u
 meas tran sr_neg MIN sr_vec FROM=1.15u TO=2u
@@ -654,7 +654,7 @@ Vin vin 0 sin(\{vl\} 0.05 \{fin\})
 .control
 save all
 foreach cl 50f 100f 500f 1p
-  foreach fr 100k 500k 1Meg 5Meg 10Meg
+  foreach fr 100k 500k 1Meg 5Meg 10Meg 20Meg 40Meg
     alterparam cload=$cl
     alterparam fin=$fr
     reset
@@ -741,10 +741,10 @@ hardcopy ../plots/@name\\\\.svg psrr_db cmrr_f title "20_ac_frequency_psrr_cmrr"
 "
 spice_ignore=true}
 C {code.sym} 1200 -340 0 0 {name=21 only_toplevel=false value="
-Vin vin 0 pulse(0 1.01 1u 100p 100p 8u 16u)
+Vin vin 0 pulse(0 1.01 500n 100p 100p 2u 4u)
 .control
 save all
-tran 500p 10u
+tran 500p 2u
 meas tran trec_l TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
 print trec_l
 write @name\\\\.raw v(vin) v(vout)
@@ -780,6 +780,7 @@ Vin vin 0 dc \{vcm\}
 save all
 alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
 alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ibias[pwl] = [ 0 0 1u 2u 5u 2u ]
 tran 5n 5u
 meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 print t_startup
@@ -795,7 +796,8 @@ Vin vin 0 dc \{vcm\}
 .control
 save all
 alter @ven[pulse] = [ 0 3.3 500n 1n 1n 2u 4u ]
-tran 1n 4u
+alter @ibias[pulse] = [ 0 2u 500n 1n 1n 2u 4u ]
+tran 500p 4u
 let idd = -i(Vdd)
 meas tran istby FIND idd AT=400n
 meas tran twake TRIG v(en) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 RISE=1
@@ -809,7 +811,7 @@ hardcopy ../plots/@name\\\\.svg v(en) v(vout) title "24_enable_disable_wakeup_le
 "
 spice_ignore=true}
 C {code.sym} 1100 -190 0 0 {name=25 only_toplevel=false value="
-Vin vin 0 pulse(0.99 1.01 1u 1n 1n 4u 8u)
+Vin vin 0 pulse(0.99 1.01 500n 100p 100p 2u 4u)
 .control
 save all
 foreach ib 1u 2u 5u 10u
@@ -819,7 +821,7 @@ foreach ib 1u 2u 5u 10u
   op
   let pstat = -i(Vdd) * v(vdd)
   set pstat_val = $&pstat
-  tran 5n 10u
+  tran 500p 5u
   meas tran tplh TRIG v(vin) VAL=1.00 RISE=1 TARG v(vout) VAL=1.65 RISE=1
   meas tran tphl TRIG v(vin) VAL=1.00 FALL=1 TARG v(vout) VAL=1.65 FALL=1
   echo $ib $pstat_val $&tplh $&tphl >> @name\\\\.txt

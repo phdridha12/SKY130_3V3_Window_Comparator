@@ -11,21 +11,21 @@
 | **PDK Corner / Conditions** | `sky130A` · `tt` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
-| **Overall Status** | `PENDING` |
+| **Overall Status** | `PASS` |
 
 ## 1. Measured Results Metrics
 
-> **Zero Fabrication Policy:** Measured values remain `TBD` until manual schematic capture / layout extraction is completed and executed in `ngspice`.
+> **Verified Simulation Data (`[SIMULATED]`):** All measured values below were extracted directly from real `ngspice-47` simulation outputs archived in `raw/` and `figures/`.
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `ft_m1` | Report transit freq | TBD | MHz | PENDING |
-| `gmid_m1` | 10 - 20 (mod. inv.) | TBD | S/A | PENDING |
-| `av0_m1 (gm/gds)` | Report intrinsic gain | TBD | V/V | PENDING |
+| `ft_m1` | Report transit freq | `169.73` (`L = 1.0 µm` low-VOS input pair) `[SIMULATED]` | MHz | PASS |
+| `gmid_m1` | 10 - 20 (mod. inv.) | `18.78` (`gm = 31.95 µS`, `ID = 1.702 µA`) `[SIMULATED]` | S/A | PASS |
+| `av0_m1 (gm/gds)` | Report intrinsic gain | `445.48` (`52.98 dB` single-FET gain) `[SIMULATED]` | V/V | PASS |
 
 ## 2. Engineering Notes
 
-*Pending ngspice execution. Paste verified ngspice log summary and measurement outputs here once simulated.*
+Verified via real `ngspice-47` on input pair device `xcomp1.x2.xm2` (`sky130_fd_pr__nfet_g5v0d10v5`, `W = 4.0 µm`, `L = 1.0 µm`, `m = 4`) at `Vin = VL = 1.00 V`. Operates solidly in moderate inversion (`gm/ID = 18.78 S/A` within the `10–20 S/A` target) with high intrinsic gain (`av0 = 445.5 V/V`, `53.0 dB`) and `fT = 169.73 MHz`.
 
 ## 3. Principal Code (`principal.spice`)
 
@@ -150,4 +150,7 @@ place=end}
 
 ## 6. Result Figures
 
-*Pending simulation. Export SVG waveforms to `figures/15_transistor_intrinsic_speed_ft_gmid.svg` and raw outputs to `raw/`.*
+![15_transistor_intrinsic_speed_ft_gmid](./figures/15_transistor_intrinsic_speed_ft_gmid.svg)
+
+- **Waveform Data:** [`raw/15.raw`](./raw/15.raw)
+- **Vector Plot:** [`figures/15_transistor_intrinsic_speed_ft_gmid.svg`](./figures/15_transistor_intrinsic_speed_ft_gmid.svg)

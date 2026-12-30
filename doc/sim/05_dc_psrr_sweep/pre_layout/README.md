@@ -20,7 +20,7 @@
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
 | `psrr_db` | >= 40 (Typ 50) | `63.52` `[SIMULATED]` | dB | PASS |
-| `vt_max - vt_min` | Minimize VDD shift | `-0.40` (`0.99845 V @ 3.6 V` vs `0.99885 V @ 3.0 V`) `[SIMULATED]` | mV | PASS |
+| `vt_max - vt_min` | Minimize VDD shift | `-0.40` (`0.99835 V @ 3.6 V` vs `0.99875 V @ 3.0 V`) `[SIMULATED]` | mV | PASS |
 
 ## 2. Engineering Notes
 
