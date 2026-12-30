@@ -44,11 +44,11 @@ C {lab_pin.sym} 70 180 0 1 {name=p13 lab=ibias}
 C {lab_pin.sym} 410 0 0 1 {name=p14 lab=vout}
 C {lab_pin.sym} -200 0 0 0 {name=p5 lab=vin}
 C {sky130_stdcells/and2_1.sym} 310 0 0 0 {name=x3 VGND=vss VNB=vss VPB=vdd VPWR=vdd prefix=sky130_fd_sc_hvl__}
-C {iopin.sym} 340 -170 0 0 {name=p7 lab=vdd}
-C {iopin.sym} 340 -190 0 0 {name=p11 lab=vss}
-C {iopin.sym} 340 -310 0 0 {name=p15 lab=en}
-C {iopin.sym} 340 -290 0 0 {name=p16 lab=vh}
-C {iopin.sym} 340 -210 0 0 {name=p17 lab=ibias}
-C {iopin.sym} 340 -250 0 0 {name=p18 lab=vl}
-C {iopin.sym} 340 -230 0 0 {name=p19 lab=vout}
-C {iopin.sym} 340 -270 0 0 {name=p20 lab=vin}
+C {iopin.sym} 380 -40 0 0 {name=p7 lab=vdd}
+C {iopin.sym} 380 -60 0 0 {name=p11 lab=vss}
+C {iopin.sym} 380 -180 0 0 {name=p15 lab=en}
+C {iopin.sym} 380 -160 0 0 {name=p16 lab=vh}
+C {iopin.sym} 380 -80 0 0 {name=p17 lab=ibias}
+C {iopin.sym} 380 -120 0 0 {name=p18 lab=vl}
+C {iopin.sym} 380 -100 0 0 {name=p19 lab=vout}
+C {iopin.sym} 380 -140 0 0 {name=p20 lab=vin}

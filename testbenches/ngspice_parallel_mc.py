@@ -1739,7 +1739,10 @@ def main():
     (run_results_dir / f"{run_prefix}_netlist_snapshot.spice").write_text(netlist_text, encoding="utf-8")
 
     base_seed = args.seed if args.seed is not None else (int(t0 * 1000) % 2_147_483_646 + 1)
-    tasks_per_corner = max(1, min(nr_mc_sims, math.ceil(nr_workers / len(corners))))
+    # Chunk large MC runs (<= 25 runs/task) for live terminal progress & balanced worker load across slow corners
+    min_chunks_for_progress = math.ceil(nr_mc_sims / 25) if nr_mc_sims > 25 else 1
+    tasks_per_corner = max(min_chunks_for_progress, min(nr_mc_sims, math.ceil(nr_workers / len(corners))))
+    tasks_per_corner = max(1, min(nr_mc_sims, tasks_per_corner))
     tasks: list[WorkerTask] = []
     for c in corners:
         for count in chunk_counts(nr_mc_sims, tasks_per_corner):

@@ -74,62 +74,8 @@ hardcopy ../plots/@name\\.svg pstat_vin title "10_static_power_quiescent_current
 .endc
 ```
 
-## 5. Xschem `code_shown.sym` Snippets (`xschem_code_shown.txt`)
 
-```text
-C {devices/code_shown.sym} -220 -160 0 0 {name=PRINCIPAL_BLOCK
-only_toplevel=true
-format="tcleval( @value )"
-value="
-* Shared Environment & Bias Parameters — WINDCOMP_3v3 (SkyWater sky130A, 3.3 V)
-* Nominal 1.2 V POR / Brown-Out / Over-Voltage Window: VL = 1.00 V, VH = 1.40 V (vcm=1.20 V, vrise=0.20 V)
-* Note: Pin/node names assume vdd, vss, vin, vl, vh, en, vout (and optional ibias).
-.param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
-.param vh={vcm+vrise} vl={vcm-vrise}
-.param ibias=2u en=3.3 cload=0.1p rload=1G
-.param fin=10k vamp=1.65 tnom=27
-.param ac_vdd=0 ac_vss=0
-.temp {tnom}
-.option method=gear
-.option savecurrents
-.option filetype=ascii
-.option color0=white
-.option color1=black
-.option hcopydevtype=svg
-Vdd vdd 0 dc {vdd} ac {ac_vdd}
-Vvh vh 0 dc {vh}
-Cload vout 0 {cload}
-Rload vout vss {rload}
-Vvl vl 0 dc {vl} ac 0
-Ibias vdd ibias dc {ibias}
-Vss vss 0 dc {vss} ac {ac_vss}
-Ven en 0 dc {en}
-"
-place=header}
-C {devices/code_shown.sym} -220 80 0 0 {name=10_static_power_quiescent_current
-only_toplevel=true
-format="tcleval( @value )"
-value="
-Vin vin 0 dc {vcm}
-.control
-save all
-op
-let iq_tot = -i(Vdd)
-let pstat = iq_tot * v(vdd)
-set p_op = $curplot
-dc Vin 0 3.3 5m
-let pstat_vin = -i(Vdd) * v(vdd)
-print {$p_op}.iq_tot {$p_op}.pstat
-write @name\\.raw v(vin) pstat_vin
-plot pstat_vin title \"10_static_power_quiescent_current\"
-set hcopydevtype=svg
-hardcopy ../plots/@name\\.svg pstat_vin title \"10_static_power_quiescent_current\"
-.endc
-"
-place=end}
-```
-
-## 6. Result Figures
+## 5. Result Figures
 
 ![10_static_power_quiescent_current](./figures/10_static_power_quiescent_current.svg)
 

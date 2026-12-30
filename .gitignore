@@ -48,12 +48,14 @@ SiliconBridge_PDK_Transfer/
 private/
 local_notes/
 doc/notes/
+doc/proposal/
 
 # =============================================================================
 # 4. Local Backups & Temporary Editor Files
 # =============================================================================
 backups/
 schematic/xschem_backup_*/
+temp_hysteresis/
 *_backup*
 *_legacy_backup*
 *.bak

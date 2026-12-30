@@ -3,9 +3,9 @@
 [![PDK: SkyWater sky130A](https://img.shields.io/badge/PDK-SkyWater%20sky130A-blue.svg)](https://github.com/google/skywater-pdk)
 [![Challenge: Chipalooza #4](https://img.shields.io/badge/Challenge-Chipalooza%20%234-purple.svg)](https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator)
 [![Flow: Xschem | ngspice | Magic | KLayout | Netgen](https://img.shields.io/badge/Flow-Xschem%20%7C%20ngspice%20%7C%20Magic%20%7C%20KLayout%20%7C%20Netgen-orange.svg)](doc/Proposal_Wind_Comp_3v3.pdf)
-[![Status: Pre-Layout 26/27 PASS](https://img.shields.io/badge/Status-Pre--Layout%2026%2F27%20PASS-brightgreen.svg)](doc/sim/README.md)
+[![Status: Pre-Layout 26/26 PASS](https://img.shields.io/badge/Status-Pre--Layout%2026%2F26%20PASS-brightgreen.svg)](doc/sim/README.md)
 
-A fast, low-power **3.3 V dual-threshold analog window comparator** (`WINDCOMP_3v3`) designed in open-source **SkyWater `sky130A` (130 nm CMOS, 5 V thick-oxide `g5v0d10v5`)** for **Chipalooza Challenge #4** (`200 µm × 200 µm` tiny slot).
+A fast, low-power **3.3 V dual-threshold analog window comparator** (`WINDCOMP_3v3`) designed in open-source **SkyWater `sky130A` (130 nm CMOS, 5 V thick-oxide `g5v0d10v5`)** for **Chipalooza Challenge #4**.
 
 > **Full Documentation & Detailed Sub-Tables:** See **[`README_DETAILLED.md`](./README_DETAILLED.md)**, the **[Master Verification Report (`doc/sim/README.md`)](./doc/sim/README.md)**, and the **[Design Proposal (`doc/Proposal_Wind_Comp_3v3.pdf`)](./doc/Proposal_Wind_Comp_3v3.pdf)**.
 
@@ -28,12 +28,29 @@ A fast, low-power **3.3 V dual-threshold analog window comparator** (`WINDCOMP_3
 Ported and re-architected for 3.3 V thick-oxide `sky130A` from our validated 1.2 V Chipalooza 2 macro ([`sg13cmos5l_Wind_Comp`](https://github.com/phdridha12/sg13cmos5l_Wind_Comp)):
 
 ```text
-  VIN, VH ──► [ Comparator 1: Diff Pair → Decision Stage → 5T Output OTA → HVL Buffer ] ──┐
-                                                                                           ├──► [ HVL AND2 ] ──► OUT
-  VIN, VL ──► [ Comparator 2: Diff Pair → Decision Stage → 5T Output OTA → HVL Buffer ] ──┘
+  VIN, VH ──► [ Comp 1 ] ──┐
+                           ├──► [ AND ] ──► OUT
+  VIN, VL ──► [ Comp 2 ] ──┘
 ```
 
-* **Circuit Highlights:** Two matched 3.3 V thick-oxide (`g5v0d10v5`) comparators combine a wide-ICMR differential pre-amplifier, a symmetric regenerative decision stage, and a rail-to-rail second-stage 5T OTA driving `sky130_fd_sc_hvl` logic (`buf_1` + `and2_1`) with zero static output crowbar current across all PVT corners and sub-nanoampere power-down leakage when `EN = 0`.
+* **Circuit Highlights:** Two matched 3.3 V thick-oxide comparators combine a wide-ICMR differential pre-amplifier, a symmetric regenerative decision stage, and a rail-to-rail second-stage 5T OTA driving logic (`buf_1` + `and2_1`) with zero static output crowbar current across all PVT corners and sub-nanoampere power-down leakage when `EN = 0`.
+
+### Schematic Views
+
+| Top-Level Window Comparator (`wind_comp`) | Core Comparator (`comparator`) |
+| :---: | :---: |
+| ![Top-Level Window Comparator](doc/wind_comp_schematic.png) | ![Core Comparator](doc/comparator_schematic.png) |
+
+| Decision Stage (`decision_circuit`) | Second-Stage 5T OTA (`final_stage_ota`) |
+| :---: | :---: |
+| ![Decision Circuit](doc/decision_circuit_schematic.png) | ![Final Stage OTA](doc/final_stage_ota_schematic.png) |
+
+<details>
+<summary><b>Interactive 27-Suite Pre-Layout Testbench (<code>wind_comp_tb.sch</code>)</b></summary>
+
+![Pre-Layout Testbench](doc/wind_comp_pre_layout_tb.png)
+
+</details>
 
 | Pin | Direction | Type | Description |
 | :--- | :-: | :-: | :--- |
@@ -72,7 +89,7 @@ Ported and re-architected for 3.3 V thick-oxide `sky130A` from our validated 1.2
 
 ## 4. Complete 27-Suite Verification Matrix (Pre-Layout vs. Post-Layout PEX)
 
-> **Zero Fabrication Policy:** All Pre-Layout values below are real **`[SIMULATED]`** `ngspice-47` measurements archived under [`doc/sim/`](./doc/sim/) (`sky130A`, `VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`, `CL = 0.1 pF`, nominal window `VL = 1.00 V / VH = 1.40 V`). **Pre-Layout Status: `26 / 27 PASS`, `0 FAIL`, `1 PENDING` (Suite `27`).** Post-Layout PEX awaits physical layout completion.
+> **Zero Fabrication Policy:** All Pre-Layout values below are real **`[SIMULATED]`** `ngspice-47` measurements archived under [`doc/sim/`](./doc/sim/) (`sky130A`, `VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`, `CL = 0.1 pF`, nominal window `VL = 1.00 V / VH = 1.40 V`). **Pre-Layout Status: `26 / 26 PASS (100%)`, `0 FAIL`** — Suite `14` is a Post-Layout PEX signoff suite (pre-layout reference baseline captured; PEX signoff awaits physical layout & RC extraction).
 
 | # | Verification Suite | Target Spec (`3.3 V sky130A`) | Pre-Layout Measured (`[SIMULATED]`) | Post-Layout PEX | Status | Report |
 | :-: | :--- | :--- | :--- | :-: | :-: | :-: |
@@ -88,8 +105,8 @@ Ported and re-architected for 3.3 V thick-oxide `sky130A` from our validated 1.2
 | **10** | **Static Power & Quiescent Current** | `PSTAT ≤ 90 µW` (Typ `45 µW`) | `PSTAT = 72.79 µW` (`IQ = 22.06 µA`, range `61.7–75.3 µW`) | `TBD` | **PASS** | [Pre](doc/sim/10_static_power_quiescent_current/pre_layout/README.md) |
 | **11** | **Dynamic Switching Energy (`ESW`)** | Report (`CL·VDD² = 1.09 pJ` ref.) | `0.89 / 0.88 pJ` net dyn. (`110.5 / 97.8 pJ` in `1.55 µs` win) | `TBD` | **PASS** | [Pre](doc/sim/11_dynamic_switching_energy/pre_layout/README.md) |
 | **12** | **PVT Corner Analysis (45 Corners)** | `tt/ss/ff/sf/fs × 3.0–3.6 V × -40..125 °C` | **`45 / 45 PASS (100%)`** · `\|VOS\| ≤ 3.35 mV` · `PSTAT = 62.1–82.9 µW` | `TBD` | **PASS** | [Pre](doc/sim/12_pvt_corner_analysis/pre_layout/README.md) |
-| **13** | **Monte Carlo Mismatch (`1000` Runs)** | `3σ VOS ≤ ±25 mV` untrimmed (`tt_mm`) | **`992 / 1000 PASS (99.20%)`** · `σ = 8.73 / 8.18 mV` · `100% ≤ ±28 mV` · `PSTAT ≤ 84.9 µW` | `TBD` | **PASS** | [Pre](doc/sim/13_monte_carlo_mismatch_process/pre_layout/README.md) |
-| **14** | **PEX Reference Re-Simulation** | `≤ 15%` delta vs. pre-layout; `tPD ≤ 25 ns` | `19.53 / 24.18 ns` · `1.68 / 1.38 ns` · `0.999 / 1.401 V` · `72.79 µW` | `TBD` | **PASS** | [Pre](doc/sim/14_post_layout_pex_verification/pre_layout/README.md) |
+| **13** | **Monte Carlo Mismatch (`1000` Runs)** | `3σ VOS ≤ ±25 mV` untrimmed (`tt_mm`) | **`992 / 1000 PASS (99.20%)`** · `σ = 8.86 / 8.22 mV` · `99.8% ≤ ±30 mV` · `PSTAT ≤ 82.9 µW` | `TBD` | **PASS** | [Pre](doc/sim/13_monte_carlo_mismatch_process/pre_layout/README.md) |
+| **14** | **Post-Layout PEX Re-Simulation** | `≤ 15%` delta vs. pre-layout; `tPD ≤ 25 ns` | *Baseline:* `19.53 / 24.18 ns` · `1.68 / 1.38 ns` · `0.999 / 1.401 V` · `72.79 µW` | `TBD` | **PENDING (PEX)** | [Pre](doc/sim/14_post_layout_pex_verification/pre_layout/README.md) \| [PEX](doc/sim/14_post_layout_pex_verification/post_layout/README.md) |
 | **15** | **Intrinsic Device Speed (`gm/ID`, `fT`)** | `gm/ID = 10–20 S/A`, clean saturation | `gm/ID = 18.78 S/A`, `fT = 169.7 MHz`, `av0 = 445.5 V/V` | `TBD` | **PASS** | [Pre](doc/sim/15_transistor_intrinsic_speed_ft_gmid/pre_layout/README.md) |
 | **16** | **Pre-Buffer Bandwidth & Slew Rate** | Wide `UGBW`, symmetric `SR+ / SR-` | `UGBW = 293.5 MHz`, `SR = +665.8 / -434.2 V/µs` | `TBD` | **PASS** | [Pre](doc/sim/16_prebuffer_ac_bandwidth_slew_rate/pre_layout/README.md) |
 | **17** | **Max Toggle Frequency & `CL` Sweep** | `≥ 90% VDD` swing across `50 fF – 1 pF` | `≥ 40 MHz` (`50–500 fF`, `3.31 Vpp @ 100 fF`), `20 MHz` (`1 pF`) | `TBD` | **PASS** | [Pre](doc/sim/17_max_toggle_freq_cl_sweep/pre_layout/README.md) |
@@ -102,17 +119,17 @@ Ported and re-architected for 3.3 V thick-oxide `sky130A` from our validated 1.2
 | **24** | **Enable/Disable & Standby Leakage** | `ISTBY ≤ 10 nA`, `twake ≤ 50 ns` | `ISTBY = 0.174 nA` (`174 pA`), `twake = 44.10 ns`, `tdis = 1.13 ns` | `TBD` | **PASS** | [Pre](doc/sim/24_enable_disable_wakeup_leakage/pre_layout/README.md) |
 | **25** | **Bias Current Sensitivity (`1–10 µA`)** | Robust delay & power scaling | `32.4 / 41.2 ns @ 1 µA` → `8.6 / 10.0 ns @ 10 µA` (`32.7–256.5 µW`) | `TBD` | **PASS** | [Pre](doc/sim/25_bias_current_sensitivity_sweep/pre_layout/README.md) |
 | **26** | **Input Leakage & Capacitance (`Cin`)** | `Ileak ≤ 1 nA`, `Cin ≤ 100 fF @ 1 MHz` | `Ileak = 0.00 pA`, `Cin = 61.60 fF` | `TBD` | **PASS** | [Pre](doc/sim/26_input_leakage_and_cin/pre_layout/README.md) |
-| **27** | **Combined PVT × MC Yield (`450` Runs)** | `3σ VOS ≤ ±25 mV` across `9 PVT × 50 MC` | `TBD` | `TBD` | **PENDING** | [Pre](doc/sim/27_combined_pvt_mc_worst_case_yield/pre_layout/README.md) |
+| **27** | **Combined PVT × MC Yield (`900` Runs)** | `3σ VOS ≤ ±25 mV` across `9 PVT × 100 MC` | **`894 / 900 PASS (99.33%)`** · `σ = 8.62 / 8.05 mV` · `100% ≤ ±30 mV` · `PSTAT ≤ 89.5 µW` | `TBD` | **PASS** | [Pre](doc/sim/27_combined_pvt_mc_worst_case_yield/pre_layout/README.md) |
 
-* **Next Milestones:** (1) Complete Pre-Layout Suite **`27`** (`9 PVT × 50 MC = 450 runs`); (2) Full-custom Magic / KLayout layout, DRC & LVS signoff (`layout/`, `verification/`); (3) Full-RC PEX extraction (`pex/`) and Post-Layout re-verification across all 27 suites.
+* **Next Milestones:** (1) Full-custom Magic / KLayout layout, DRC & LVS signoff (`layout/`, `verification/`); (2) Full-RC PEX extraction (`pex/`) and Post-Layout re-verification across all 27 suites (including Suite `14` PEX delta check).
 
 ---
 
-## 5. Quick Start (`IIC-OSIC-TOOLS` — 100% Portable)
+## 5. Quick Start (`IIC-OSIC-TOOLS`)
 
 ```bash
-git clone https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator.git
-cd Chipalooza4_SKY130_3V3_Window_Comparator
+git clone https://github.com/phdridha12/SKY130_3V3_Window_Comparator
+cd SKY130_3V3_Window_Comparator
 source .designinit
 
 # Pre-layout testbench (auto-routes netlists, plots & results -> testbenches/xschem/pre_layout/)
@@ -131,7 +148,7 @@ xschem --rcfile schematic/xschem/xschemrc schematic/xschem/wind_comp/wind_comp_p
 
 * [`schematic/xschem/`](./schematic/xschem/) — Xschem schematics, symbols, portable `xschemrc` & interactive testbenches (`wind_comp_tb.sch`, `wind_comp_pex_tb.sch`)
 * [`doc/sim/`](./doc/sim/) — All 27 verification suites (archived SVG plots, CSVs, SPICE decks & per-suite reports)
-* [`doc/Proposal_Wind_Comp_3v3.pdf`](./doc/Proposal_Wind_Comp_3v3.pdf) — Chipalooza Challenge #4 design proposal ([LaTeX source](./doc/proposal/))
+* [`doc/Proposal_Wind_Comp_3v3.pdf`](./doc/Proposal_Wind_Comp_3v3.pdf) — Chipalooza Challenge #4 design proposal
 * [`testbenches/`](./testbenches/) — Multi-worker `ngspice` PVT/MC runner & auto-routed `xschem/{pre_layout,post_layout}/` directories
 * [`layout/`](./layout/) · [`pex/`](./pex/) · [`verification/`](./verification/) · [`final/`](./final/) — Physical layout, PEX, DRC/LVS & tapeout deliverables
 * [`README_DETAILLED.md`](./README_DETAILLED.md) — Expanded technical guide, PVT/MC breakdowns & physical verification matrix

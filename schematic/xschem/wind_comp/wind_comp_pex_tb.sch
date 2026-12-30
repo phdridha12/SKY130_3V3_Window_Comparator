@@ -775,7 +775,7 @@ tclcommand="
 exec mkdir -p $netlist_dir [file normalize [file join $netlist_dir ../plots]]
 xschem netlist
 set tb_path [file join $netlist_dir [file rootname [file tail [xschem get current_name]]].spice]
-set repo_root [expr {[info exists ::PROJECT_ROOT] ? $::PROJECT_ROOT : [file normalize [file join [xschem get current_dirname] ../../..]]}]
+set repo_root [file normalize [file join [xschem get current_dirname] ../../..]]
 set runner_sh [file join $repo_root testbenches run_parallel_from_xschem.sh]
 exec xfce4-terminal --title=SimulatePARALLEL -x bash $runner_sh $tb_path &
 "
@@ -967,6 +967,7 @@ C {code.sym} 1280 -200 0 0 {name=27 only_toplevel=false value="
 **vol [V], >0.1
 **pstat [W], >90u
 **results_plot_end
+.option noopiter
 Vin vin 0 dc \{vcm\}
 .control
 save v(vin) v(vout) v(vdd) v(vl) v(vh) i(vdd)
@@ -1049,7 +1050,7 @@ spice_ignore=true
 C {code.sym} 340 -650 0 0 {name=params only_toplevel=false value="
 .param vdd=3.3 vss=0 vcm=1.2 vrise=0.2
 .param vh=\{vcm+vrise\} vl=\{vcm-vrise\}
-.param ibias=2u en=3.3 cload=0.1p rload=1G
+.param ibias=2u en=\{vdd\} cload=0.1p rload=1G
 .param fin=10k vamp=1.65 tnom=27
 .param ac_vdd=0 ac_vss=0
 .temp \{tnom\}

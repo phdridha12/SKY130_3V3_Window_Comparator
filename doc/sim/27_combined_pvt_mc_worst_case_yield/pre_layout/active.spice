@@ -1,5 +1,5 @@
 **sim_name = 27_combined_pvt_mc_worst_case_yield
-**nr_mc_sims=50
+**nr_mc_sims=100
 **nr_workers=6
 **pvt_process = tt_mm
 **pvt_temp = -40, 27, 125
@@ -14,6 +14,7 @@
 **vol [V], >0.1
 **pstat [W], >90u
 **results_plot_end
+.option noopiter
 Vin vin 0 dc {vcm}
 .control
 save v(vin) v(vout) v(vdd) v(vl) v(vh) i(vdd)
