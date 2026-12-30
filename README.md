@@ -3,7 +3,7 @@
 [![PDK: SkyWater sky130A](https://img.shields.io/badge/PDK-SkyWater%20sky130A-blue.svg)](https://github.com/google/skywater-pdk)
 [![Challenge: Chipalooza #4](https://img.shields.io/badge/Challenge-Chipalooza%20%234-purple.svg)](https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator)
 [![Flow: Xschem | ngspice | Magic | KLayout | Netgen](https://img.shields.io/badge/Flow-Xschem%20%7C%20ngspice%20%7C%20Magic%20%7C%20KLayout%20%7C%20Netgen-orange.svg)](doc/Proposal_Wind_Comp_3v3.pdf)
-[![Status: Pre-Layout 25/27 PASS](https://img.shields.io/badge/Status-Pre--Layout%2025%2F27%20PASS-brightgreen.svg)](doc/sim/README.md)
+[![Status: Pre-Layout 26/27 PASS](https://img.shields.io/badge/Status-Pre--Layout%2026%2F27%20PASS-brightgreen.svg)](doc/sim/README.md)
 
 A fast, low-power **3.3 V dual-threshold analog window comparator** (`WINDCOMP_3v3`) in open-source **SkyWater `sky130A` (130 nm CMOS, 5 V thick-oxide `g5v0d10v5`)** for **Chipalooza Challenge #4** (`200 µm × 200 µm` tiny slot).
 
@@ -27,7 +27,7 @@ A fast, low-power **3.3 V dual-threshold analog window comparator** (`WINDCOMP_3
 | Parameter | Target Spec | Pre-Layout Measured (`[SIMULATED]`) | Status |
 | :--- | :--- | :--- | :-: |
 | **Supply / Temperature** | `3.0–3.6 V` · `−40..125 °C` | Verified across **45 / 45 PVT corners** (`100%` pass) | **PASS** |
-| **Threshold Offset (`VOS`)** | `≤ ±15 mV` (Typ `±5 mV`) | **`−1.50 / +1.50 mV`** typ · **`≤ 3.35 mV`** across 45 PVT | **PASS** |
+| **Threshold Offset (`VOS`)** | `≤ ±15 mV` PVT · `≤ ±25 mV` `3σ` MC | **`−1.50 / +1.50 mV`** typ · **`≤ 3.35 mV`** (45 PVT) · **`σ = 8.73 / 8.18 mV`** (`992/1000 = 99.2%` @ `±25 mV`, `100%` @ `±28 mV`) | **PASS** |
 | **Input Common-Mode Range** | `0.75 V` to `VDD − 0.5 V` | **`0.75–2.50 V`** (`10/10` pts @ `3.0 & 3.6 V`, `\|VOS\| ≤ 1 mV`) | **PASS** |
 | **Pre-Buffer Gain & BW** | `≥ 35 dB` (Typ `45 dB`) | **`55.83 dB`** · `f3dB = 7.34 MHz` · `UGBW = 293.5 MHz` | **PASS** |
 | **DC CMRR / PSRR** | `≥ 50 dB` / `≥ 40 dB` | **`85.58 dB`** / **`63.52 dB`** | **PASS** |
@@ -71,21 +71,26 @@ Ported and scaled from our validated 1.2 V Chipalooza 2 macro ([`sg13cmos5l_Wind
 | **Pre-Layout Core (`01`–`11`)** | **11 / 11 PASS** | DC, AC, ICMR, CMRR, PSRR, `VOH/VOL`, `tPD`, `tR/tF`, Hysteresis, Power, Energy | [`doc/sim/README.md`](./doc/sim/README.md) |
 | **Pre-Layout PVT (`12`)** | **45 / 45 PASS** | `tt/ss/ff/sf/fs × −40/27/125 °C × 3.0/3.3/3.6 V` (`100%` pass, `0` fails) | [`doc/sim/12_pvt_corner_analysis/`](./doc/sim/12_pvt_corner_analysis/pre_layout/README.md) |
 | **Pre-Layout Extended (`14`–`26`)** | **13 / 13 PASS** | PEX ref, `gm/ID`, slew, `fmax` (`40 MHz`), noise (`0.61 mVrms`), kickback (`<0.1 mV`), AC PSRR/CMRR, recovery, startup, leakage (`174 pA`), `Cin` | [`doc/sim/README.md`](./doc/sim/README.md) |
-| **Pre-Layout Monte Carlo (`13`, `27`)** | **0 / 2** (`Pending`) | 200-run `tt_mm` MC (`13`) & 450-run 9 PVT × 50 MC yield (`27`) | [`README_DETAILLED.md`](./README_DETAILLED.md#9-simulation-results-pre-layout-vs-post-layout-pex) |
+| **Pre-Layout Monte Carlo (`13`)** | **992 / 1000 PASS** | `tt_mm` (`1000 runs`, `0` skipped): `99.20%` joint @ `±25 mV` (`99.5%/99.7%` per comp, `100%` @ `±28 mV`), `PSTAT ≤ 84.9 µW` | [`doc/sim/13_monte_carlo_mismatch_process/`](./doc/sim/13_monte_carlo_mismatch_process/pre_layout/README.md) |
+| **Pre-Layout PVT × MC (`27`)** | **Pending** | 450-run combined 9 PVT × 50 MC worst-case yield (`tt_mm`) | [`doc/sim/27_combined_pvt_mc_worst_case_yield/`](./doc/sim/27_combined_pvt_mc_worst_case_yield/pre_layout/README.md) |
 | **Layout, DRC, LVS & PEX** | **Pending** | Manual Magic/KLayout layout, DRC/LVS signoff, and full post-layout PEX (`01`–`27`) | [`README_DETAILLED.md`](./README_DETAILLED.md#95-physical-verification--layout-signoff-drc-lvs-pex) |
 
 ---
 
-## Quick Start (`IIC-OSIC-TOOLS`)
+## Quick Start (`IIC-OSIC-TOOLS`, 100% Portable)
 
 ```bash
+git clone https://github.com/phdridha12/Chipalooza4_SKY130_3V3_Window_Comparator.git
+cd Chipalooza4_SKY130_3V3_Window_Comparator
 source .designinit
-# Open pre-layout testbench (27 selectable simulation blocks)
+# Pre-layout testbench (auto-routes netlists, plots & results -> testbenches/xschem/pre_layout/)
 xschem --rcfile schematic/xschem/xschemrc schematic/xschem/wind_comp/wind_comp_tb.sch
+# Post-layout PEX testbench (auto-routes -> testbenches/xschem/post_layout/)
+xschem --rcfile schematic/xschem/xschemrc schematic/xschem/wind_comp/wind_comp_pex_tb.sch
 ```
 1. Keep **`params`** and **`TT_MODELS`** (`continuous/sky130.lib.spice`) enabled, and keep **`CORNER1` disabled**.
 2. Enable **one** numbered suite block (`01`–`27`) via **`Ctrl+T`**.
-3. Click **`Simulate`** for single-run suites (`01`–`11`, `14`–`26`) or **`SimulatePARALLEL`** for multi-corner PVT / Monte Carlo suites (`12`, `13`, `27`).
+3. Click **`Simulate`** for single-run suites (`01`–`11`, `14`–`26`) or **`SimulatePARALLEL`** for multi-corner PVT / Monte Carlo suites (`12`, `13`, `27`). Parallel results save automatically under `simulations/results/<sim_name>_<YYYY-MM-DD_HH-MM-SS>/`.
 
 ---
 

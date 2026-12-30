@@ -5,7 +5,7 @@ MAKEFILE_DIR := $(shell dirname $(realpath $(firstword $(MAKEFILE_LIST))))
 
 # PDK and Top-Level Cell Variables
 PDK ?= sky130A
-TOP = wind_comp_3v3
+TOP ?= wind_comp
 
 .DEFAULT_GOAL := help
 
@@ -49,7 +49,8 @@ XSCHEM_TOP_DIR  := schematic/xschem/wind_comp
 XSCHEM_TB_DIR   := testbenches/xschem
 LAY_DIR         := layout
 PEX_DIR         := pex
-SIM_PLOT_DIR    := testbenches/xschem/plots
+SIM_STAGE        = $(if $(findstring pex,$(TB)),post_layout,pre_layout)
+SIM_PLOT_DIR     = $(XSCHEM_TB_DIR)/$(SIM_STAGE)/plots
 GDS_DIR         := final/gds
 LEF_DIR         := final/lef
 LIB_DIR         := final/lib
@@ -88,21 +89,21 @@ open: ## Open the design files of this folder in the sak-open.py file browser (n
 # Simulation Targets
 TB ?= $(CELL)_tb
 
-sim-xschem: ## Run TB simulation with Xschem in batch mode (usage: make sim-xschem [TB=<testbenchname>])
-	mkdir -p $(XSCHEM_TB_DIR)/pre_layout/simulations
-	mkdir -p $(XSCHEM_TB_DIR)/pre_layout/plots
+sim-xschem: ## Run TB simulation with Xschem in batch mode (auto-routes *pex* to post_layout, else pre_layout)
+	mkdir -p $(XSCHEM_TB_DIR)/$(SIM_STAGE)/simulations
+	mkdir -p $(XSCHEM_TB_DIR)/$(SIM_STAGE)/plots
 	cd $(XSCHEM_TOP_DIR) && xschem -r -x -q --rcfile ../xschemrc --command ' \
 		xschem set netlist_type spice; \
-		set netlist_dir $(abspath $(XSCHEM_TB_DIR)/pre_layout/simulations); \
+		set netlist_dir $(abspath $(XSCHEM_TB_DIR)/$(SIM_STAGE)/simulations); \
 		xschem save; \
-		write_data [save_params] $(abspath $(XSCHEM_TB_DIR)/pre_layout/simulations)/$(TB).save; \
+		write_data [save_params] $(abspath $(XSCHEM_TB_DIR)/$(SIM_STAGE)/simulations)/$(TB).save; \
 		xschem netlist \
 	' $(TB).sch
-	cd $(XSCHEM_TB_DIR)/pre_layout/simulations && ngspice -b $(TB).spice
+	cd $(XSCHEM_TB_DIR)/$(SIM_STAGE)/simulations && SPICE_USERINIT_DIR=. ngspice -b $(TB).spice
 .PHONY: sim-xschem
 
-sim-parallel: ## Run parallel PVT / Monte Carlo sweep via testbenches/ngspice_parallel_mc.py (usage: make sim-parallel [TB=<testbenchname>])
-	cd $(XSCHEM_TB_DIR)/pre_layout && python3 ../../ngspice_parallel_mc.py simulations/$(TB).spice
+sim-parallel: ## Run parallel PVT / Monte Carlo sweep via testbenches/ngspice_parallel_mc.py (auto-routes pre/post_layout)
+	cd $(XSCHEM_TB_DIR)/$(SIM_STAGE)/simulations && SPICE_USERINIT_DIR=. python3 ../../../ngspice_parallel_mc.py $(TB).spice
 .PHONY: sim-parallel
 
 sim-all: ## Simulate the top-level pre-layout testbench

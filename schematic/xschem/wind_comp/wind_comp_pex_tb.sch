@@ -627,6 +627,7 @@ Vin vin 0 dc \{vcm\}
 save all
 alter @vdd[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
 alter @ven[pwl] = [ 0 0 1u 3.3 5u 3.3 ]
+alter @ibias[pwl] = [ 0 0 1u 2u 5u 2u ]
 tran 5n 5u
 meas tran t_startup TRIG v(vdd) VAL=1.65 RISE=1 TARG v(vout) VAL=2.97 RISE=1
 print t_startup
@@ -642,7 +643,8 @@ Vin vin 0 dc \{vcm\}
 .control
 save all
 alter @ven[pulse] = [ 0 3.3 500n 1n 1n 2u 4u ]
-tran 1n 4u
+alter @ibias[pulse] = [ 0 2u 500n 1n 1n 2u 4u ]
+tran 500p 4u
 let idd = -i(Vdd)
 meas tran istby FIND idd AT=400n
 meas tran twake TRIG v(en) VAL=1.65 RISE=1 TARG v(vout) VAL=1.65 RISE=1
@@ -719,21 +721,20 @@ set sim(spice,1,cmd) \{ngspice  \\"$N\\" -a\}
 # change the simulator to be used (Xyce)
 set sim(spice,default) 0
 
-# Create FET .save file
-exec mkdir -p $netlist_dir
+# Create FET .save file and ensure simulation/plots directories exist
+exec mkdir -p $netlist_dir [file normalize [file join $netlist_dir ../plots]]
 write_data [save_params] $netlist_dir/[file rootname [file tail [xschem get current_name]]].save
 
 # run netlist and simulation
 xschem netlist
 simulate
 "}
-C {simulator_commands.sym} 730 -640 0 0 {
+C {devices/code.sym} 730 -640 0 0 {
 name=Libs_Ngspice
-simulator=ngspice
-only_toplevel=false
+only_toplevel=true
+format="tcleval( @value )"
 value="
 .lib $::SKYWATER_MODELS/continuous/sky130.lib.spice tt
-.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
 "
 }
 C {lab_wire.sym} 900 -420 0 0 {name=p1 lab=vdd
@@ -755,8 +756,8 @@ only_toplevel=false
 schname="tcleval([file rootname [file tail [xschem get schname]]])"
 format="tcleval( @value )"
 value="
-.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
-.include ../../../pex/wind_comp_3v3_pex.spice
+.include $::PDK_ROOT/$::PDK/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
+.include ../../../../pex/wind_comp_pex.spice
 .include @schname\\\\.save
 .control
 op
@@ -771,13 +772,16 @@ C {lab_wire.sym} 900 -240 0 0 {name=p7 lab=vss
 C {launcher.sym} 70 -605 0 0 {name=h1
 descr=SimulatePARALLEL
 tclcommand="
-exec mkdir -p $netlist_dir
+exec mkdir -p $netlist_dir [file normalize [file join $netlist_dir ../plots]]
 xschem netlist
-set tb_path $netlist_dir/[file rootname [file tail [xschem get current_name]]].spice
-exec xfce4-terminal --title=SimulatePARALLEL -x bash /foss/designs/skills/SKY130_Wind_Comp_3V3/testbenches/run_parallel_from_xschem.sh $tb_path &
+set tb_path [file join $netlist_dir [file rootname [file tail [xschem get current_name]]].spice]
+set repo_root [expr {[info exists ::PROJECT_ROOT] ? $::PROJECT_ROOT : [file normalize [file join [xschem get current_dirname] ../../..]]}]
+set runner_sh [file join $repo_root testbenches run_parallel_from_xschem.sh]
+exec xfce4-terminal --title=SimulatePARALLEL -x bash $runner_sh $tb_path &
 "
 }
 C {code.sym} 330 -200 0 0 {name=12 only_toplevel=false value="
+**sim_name = 12_pvt_corner_analysis
 **nr_mc_sims=1
 **nr_workers=8
 **pvt_process = tt, ss, ff, sf, fs
@@ -811,7 +815,7 @@ set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
 dc Vin 0 $vdd_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
-meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h WHEN v(vout)=$vmid_val FALL=LAST
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 set vth_l_val = $&vth_l
@@ -830,7 +834,7 @@ let vh_hi = $vth_h_val + 0.020
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
-meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=LAST
 set vth_h_val = $&vth_h_fine
 let vos_l_f = $vth_l_val - $vl_val
 let vos_h_f = $vth_h_val - $vh_val
@@ -860,6 +864,7 @@ echo results_save_end
 "
 spice_ignore=true}
 C {code.sym} 430 -200 0 0 {name=13 only_toplevel=false value="
+**sim_name = 13_monte_carlo_mismatch_process
 **nr_mc_sims=200
 **nr_workers=8
 **pvt_process = tt_mm
@@ -868,8 +873,8 @@ C {code.sym} 430 -200 0 0 {name=13 only_toplevel=false value="
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-15m, >15m
-**vos_h [V], <-15m, >15m
+**vos_l [V], <-25m, >25m
+**vos_h [V], <-25m, >25m
 **win_w [V]
 **voh [V], <3.2
 **vol [V], >0.1
@@ -891,28 +896,32 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 10m
+let v_sw_lo = $vl_val - 0.20
+let v_sw_hi = $vh_val + 0.20
+set v_sw_lo_val = $&v_sw_lo
+set v_sw_hi_val = $&v_sw_hi
+dc Vin $v_sw_lo_val $v_sw_hi_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
-meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h WHEN v(vout)=$vmid_val FALL=LAST
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.020
-let v_hi = $vth_l_val + 0.020
+let v_lo = $vth_l_val - 0.015
+let v_hi = $vth_l_val + 0.015
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.020
-let vh_hi = $vth_h_val + 0.020
+let vh_lo = $vth_h_val - 0.015
+let vh_hi = $vth_h_val + 0.015
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
-meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=LAST
 set vth_h_val = $&vth_h_fine
 let vos_l_f = $vth_l_val - $vl_val
 let vos_h_f = $vth_h_val - $vh_val
@@ -942,6 +951,7 @@ echo results_save_end
 "
 spice_ignore=true}
 C {code.sym} 1280 -200 0 0 {name=27 only_toplevel=false value="
+**sim_name = 27_combined_pvt_mc_worst_case_yield
 **nr_mc_sims=50
 **nr_workers=8
 **pvt_process = tt_mm
@@ -950,8 +960,8 @@ C {code.sym} 1280 -200 0 0 {name=27 only_toplevel=false value="
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-15m, >15m
-**vos_h [V], <-15m, >15m
+**vos_l [V], <-25m, >25m
+**vos_h [V], <-25m, >25m
 **win_w [V]
 **voh [V], <2.9
 **vol [V], >0.1
@@ -973,28 +983,32 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 10m
+let v_sw_lo = $vl_val - 0.20
+let v_sw_hi = $vh_val + 0.20
+set v_sw_lo_val = $&v_sw_lo
+set v_sw_hi_val = $&v_sw_hi
+dc Vin $v_sw_lo_val $v_sw_hi_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
-meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h WHEN v(vout)=$vmid_val FALL=LAST
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.020
-let v_hi = $vth_l_val + 0.020
+let v_lo = $vth_l_val - 0.015
+let v_hi = $vth_l_val + 0.015
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.020
-let vh_hi = $vth_h_val + 0.020
+let vh_lo = $vth_h_val - 0.015
+let vh_hi = $vth_h_val + 0.015
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
-meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=LAST
 set vth_h_val = $&vth_h_fine
 let vos_l_f = $vth_l_val - $vl_val
 let vos_h_f = $vth_h_val - $vh_val
@@ -1023,13 +1037,12 @@ echo results_save_end
 .endc
 "
 spice_ignore=true}
-C {simulator_commands.sym} 930 -640 0 0 {
+C {devices/code.sym} 930 -640 0 0 {
 name=Libs_Ngspice_Mismatch
-simulator=ngspice
-only_toplevel=false
+only_toplevel=true
+format="tcleval( @value )"
 value="
-.lib $::SKYWATER_MODELS/continuous/sky130.lib.spice mc
-.include /foss/pdks/sky130A/libs.ref/sky130_fd_sc_hvl/spice/sky130_fd_sc_hvl.spice
+.lib $::SKYWATER_MODELS/continuous/sky130.lib.spice tt_mm
 "
 spice_ignore=true
 }

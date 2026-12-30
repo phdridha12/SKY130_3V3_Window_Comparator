@@ -82,6 +82,10 @@ sim_build/
 /testbenches/xschem/pre_layout/simulations/pvt_full_results
 /testbenches/xschem/pre_layout/simulations/results/
 /testbenches/xschem/post_layout/simulations/results/
+/testbenches/xschem/pre_layout/simulations/*.spice
+/testbenches/xschem/post_layout/simulations/*.spice
+/testbenches/xschem/pre_layout/simulations/*.txt
+/testbenches/xschem/post_layout/simulations/*.txt
 __pycache__/
 *.pyc
 .pytest_cache/

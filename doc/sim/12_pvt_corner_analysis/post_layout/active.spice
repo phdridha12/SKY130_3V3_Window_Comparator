@@ -1,3 +1,4 @@
+**sim_name = 12_pvt_corner_analysis
 **nr_mc_sims=1
 **nr_workers=8
 **pvt_process = tt, ss, ff, sf, fs

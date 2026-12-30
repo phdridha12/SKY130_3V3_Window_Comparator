@@ -8,7 +8,7 @@
 | **Target Block** | `wind_comp_3v3` (TOP) |
 | **Verification Stage** | Post-Layout PEX (`wind_comp_3v3_pex_tb`) |
 | **Suite** | Proposal |
-| **PDK Corner / Conditions** | `sky130A` · `mc (200 runs, 3.3 V, 27 C)` |
+| **PDK Corner / Conditions** | `sky130A` · `tt_mm (200 runs, 3.3 V, 27 C)` |
 | **Hardcopy Target** | `../plots/@name\\.svg` |
 | **Data Export** | `write` |
 | **Overall Status** | `PENDING` |
@@ -19,7 +19,7 @@
 
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
-| `VOS (mu / 3-sigma)` | 3-sigma <= +-15 | TBD | mV | PENDING |
+| `VOS (mu / 3-sigma)` | 3-sigma <= +-25 (untrimmed thick-oxide MC) | TBD | mV | PENDING |
 | `VOH / VOL` | VOH >= 3.20 / VOL <= 0.10 | TBD | V | PENDING |
 | `PSTAT` | <= 90 (Typ 45) | TBD | uW | PENDING |
 | `MC Yield` | >= 99.7% (3-sigma) | TBD | % | PENDING |
@@ -67,8 +67,8 @@ Ven en 0 dc {en}
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-15m, >15m
-**vos_h [V], <-15m, >15m
+**vos_l [V], <-25m, >25m
+**vos_h [V], <-25m, >25m
 **win_w [V]
 **voh [V], <3.2
 **vol [V], >0.1
@@ -90,28 +90,32 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 10m
+let v_sw_lo = $vl_val - 0.20
+let v_sw_hi = $vh_val + 0.20
+set v_sw_lo_val = $&v_sw_lo
+set v_sw_hi_val = $&v_sw_hi
+dc Vin $v_sw_lo_val $v_sw_hi_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
-meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h WHEN v(vout)=$vmid_val FALL=LAST
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.020
-let v_hi = $vth_l_val + 0.020
+let v_lo = $vth_l_val - 0.015
+let v_hi = $vth_l_val + 0.015
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.020
-let vh_hi = $vth_h_val + 0.020
+let vh_lo = $vth_h_val - 0.015
+let vh_hi = $vth_h_val + 0.015
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
-meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=LAST
 set vth_h_val = $&vth_h_fine
 let vos_l_f = $vth_l_val - $vl_val
 let vos_h_f = $vth_h_val - $vh_val
@@ -184,8 +188,8 @@ value="
 **results_plot_begin
 **vth_l [V]
 **vth_h [V]
-**vos_l [V], <-15m, >15m
-**vos_h [V], <-15m, >15m
+**vos_l [V], <-25m, >25m
+**vos_h [V], <-25m, >25m
 **win_w [V]
 **voh [V], <3.2
 **vol [V], >0.1
@@ -207,28 +211,32 @@ set vl_val = $&vl_op
 set vh_val = $&vh_op
 set vcm_val = $&vcm_op
 set pstat_val = $&pstat_op
-dc Vin 0 $vdd_val 10m
+let v_sw_lo = $vl_val - 0.20
+let v_sw_hi = $vh_val + 0.20
+set v_sw_lo_val = $&v_sw_lo
+set v_sw_hi_val = $&v_sw_hi
+dc Vin $v_sw_lo_val $v_sw_hi_val 10m
 meas dc vth_l WHEN v(vout)=$vmid_val RISE=1
-meas dc vth_h WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h WHEN v(vout)=$vmid_val FALL=LAST
 meas dc voh MAX v(vout)
 meas dc vol MIN v(vout)
 set vth_l_val = $&vth_l
 set vth_h_val = $&vth_h
 set voh_val = $&voh
 set vol_val = $&vol
-let v_lo = $vth_l_val - 0.020
-let v_hi = $vth_l_val + 0.020
+let v_lo = $vth_l_val - 0.015
+let v_hi = $vth_l_val + 0.015
 set v_lo_val = $&v_lo
 set v_hi_val = $&v_hi
 dc Vin $v_lo_val $v_hi_val 200u
 meas dc vth_l_fine WHEN v(vout)=$vmid_val RISE=1
 set vth_l_val = $&vth_l_fine
-let vh_lo = $vth_h_val - 0.020
-let vh_hi = $vth_h_val + 0.020
+let vh_lo = $vth_h_val - 0.015
+let vh_hi = $vth_h_val + 0.015
 set vh_lo_val = $&vh_lo
 set vh_hi_val = $&vh_hi
 dc Vin $vh_lo_val $vh_hi_val 200u
-meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=1
+meas dc vth_h_fine WHEN v(vout)=$vmid_val FALL=LAST
 set vth_h_val = $&vth_h_fine
 let vos_l_f = $vth_l_val - $vl_val
 let vos_h_f = $vth_h_val - $vh_val

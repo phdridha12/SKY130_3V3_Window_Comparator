@@ -16,9 +16,18 @@ if { ![info exists env(PDK)] } {
   set ::env(PDK) sky130A
 }
 
+# Capture repository root dynamically (portable across any machine / clone path)
+set ::XSCHEM_SCH_ROOT [file normalize [file dirname [info script]]]
+set ::PROJECT_ROOT    [file normalize [file join $::XSCHEM_SCH_ROOT ../..]]
+
 # Source the PDK xschemrc file
 if {![info exists PDK]} {
     source $env(PDK_ROOT)/$env(PDK)/libs.tech/xschem/xschemrc
+}
+
+# Export convenience path for SkyWater 3.3V/5V HVL standard-cell SPICE models
+if {[info exists ::PDK_ROOT] && [info exists ::PDK]} {
+  set ::SKYWATER_STDCELLS_HVL "${::PDK_ROOT}/${::PDK}/libs.ref/sky130_fd_sc_hvl/spice"
 }
 
 # Append a library path only if not already present.
@@ -41,25 +50,32 @@ if {![llength [info commands append_xschem_library_path_unique]]} {
 }
 
 # Add project schematic subdirectories and testbench directory to xschem library path
-append_xschem_library_path_unique [file dirname [info script]]
-append_xschem_library_path_unique [file join [file dirname [info script]] comparator]
-append_xschem_library_path_unique [file join [file dirname [info script]] decision_circuit]
-append_xschem_library_path_unique [file join [file dirname [info script]] final_stage_ota]
-append_xschem_library_path_unique [file join [file dirname [info script]] wind_comp]
-append_xschem_library_path_unique [file join [file dirname [info script]] ../../testbenches/xschem]
+append_xschem_library_path_unique $::XSCHEM_SCH_ROOT
+append_xschem_library_path_unique [file join $::XSCHEM_SCH_ROOT comparator]
+append_xschem_library_path_unique [file join $::XSCHEM_SCH_ROOT decision_circuit]
+append_xschem_library_path_unique [file join $::XSCHEM_SCH_ROOT final_stage_ota]
+append_xschem_library_path_unique [file join $::XSCHEM_SCH_ROOT wind_comp]
+append_xschem_library_path_unique [file join $::PROJECT_ROOT testbenches xschem]
 
-# Pin the netlist directory to the simulations folder of the loaded schematic
-if {![llength [info commands pin_netlist_dir]]} {
-  proc pin_netlist_dir {dir} {
-    set dir [file normalize $dir]
-    if {[string match */schematic/xschem* $dir]} {
-      set dir [file normalize [file join [file dirname [info script]] ../../testbenches/xschem/pre_layout]]
-    } elseif {![string match */testbenches/xschem* $dir]} {
-      return
+# Route simulations & plots automatically to pre_layout/ or post_layout/
+# based on the loaded schematic filename (*pex* / *post_layout* -> post_layout; else -> pre_layout).
+if {![llength [info commands route_sim_stage]]} {
+  proc route_sim_stage {sch_path} {
+    set tail_lc [string tolower [file tail $sch_path]]
+    set full_lc [string tolower [file normalize $sch_path]]
+    if {[string match *pex* $tail_lc] || [string match *post_layout* $full_lc]} {
+      set stage post_layout
+    } else {
+      set stage pre_layout
     }
-    set ::netlist_dir [file normalize [file join $dir simulations]]
+    set stage_dir [file normalize [file join $::PROJECT_ROOT testbenches xschem $stage]]
+    set sim_dir   [file join $stage_dir simulations]
+    set plot_dir  [file join $stage_dir plots]
+    file mkdir $sim_dir
+    file mkdir $plot_dir
+    set ::netlist_dir $sim_dir
   }
 }
-pin_netlist_dir [file dirname [info script]]
-set load_file_postprocess {pin_netlist_dir [xschem get current_dirname]}
+route_sim_stage ""
+set load_file_postprocess {route_sim_stage [xschem get current_name]}
 set terminal xfce4-terminal

@@ -214,6 +214,26 @@ def parse_int_directive(netlist_text: str, name: str, default: int) -> tuple[int
     return (int(m.group(1)), True) if m else (default, False)
 
 
+def parse_str_directive(netlist_text: str, name: str) -> str | None:
+    m = re.search(rf"^[ \t]*\*\*{re.escape(name)}[ \t]*=[ \t]*(\S.+?)[ \t]*$", netlist_text, re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return None
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", m.group(1).strip()).strip("_")
+    return cleaned or None
+
+
+def resolve_run_prefix(netlist_name: str, sim_name: str | None, n_corners: int, nr_mc_sims: int) -> str:
+    if sim_name:
+        return sim_name
+    if n_corners > 1 and nr_mc_sims > 1:
+        return f"{netlist_name}_pvt_mc_{n_corners}x{nr_mc_sims}"
+    if n_corners > 1:
+        return f"{netlist_name}_pvt_{n_corners}corners"
+    if nr_mc_sims > 1:
+        return f"{netlist_name}_mc_{nr_mc_sims}runs"
+    return netlist_name
+
+
 def parse_plot_line(line: str) -> PlotSpec | None:
     entry = re.sub(r"^\s*\*\*", "", line).strip()
     if not entry:
@@ -1466,22 +1486,45 @@ def print_terminal_summary(
         print(f"  [{lbl}] (n={len(c_rows)}{skip_str}{pass_str}): " + " | ".join(parts))
 
 
-def find_latest_results_dir(results_root: Path, netlist_name: str) -> tuple[Path, Path]:
+def find_latest_results_dir(
+    results_root: Path,
+    netlist_name: str,
+    sim_name: str | None = None,
+) -> tuple[Path, Path, str]:
     if not results_root.is_dir():
         raise FileNotFoundError(f"Results directory not found: {results_root}")
-    ts_re = re.compile(rf"^{re.escape(netlist_name)}_(\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}})$")
-    candidates = []
+    ts_re = re.compile(r"^(.+)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})$")
+    preferred: list[tuple[str, Path, Path, str]] = []
+    fallback: list[tuple[str, Path, Path, str]] = []
     for entry in results_root.iterdir():
         if not entry.is_dir():
             continue
         m = ts_re.match(entry.name)
-        csv_path = entry / f"{netlist_name}_mc_results.csv"
-        if m and csv_path.is_file():
-            candidates.append((m.group(1), entry, csv_path))
-    if not candidates:
-        raise FileNotFoundError(f"No completed run found for '{netlist_name}' in {results_root}")
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1], candidates[0][2]
+        if not m:
+            continue
+        prefix, ts = m.group(1), m.group(2)
+        csv_candidates = [
+            entry / f"{prefix}_mc_results.csv",
+            entry / f"{netlist_name}_mc_results.csv",
+            *sorted(entry.glob("*_mc_results.csv")),
+        ]
+        csv_path = next((p for p in csv_candidates if p.is_file()), None)
+        if not csv_path:
+            continue
+        file_prefix = csv_path.name[: -len("_mc_results.csv")]
+        if sim_name and prefix == sim_name:
+            preferred.append((ts, entry, csv_path, file_prefix))
+        elif prefix == netlist_name or prefix.startswith(f"{netlist_name}_"):
+            fallback.append((ts, entry, csv_path, file_prefix))
+        elif not sim_name:
+            fallback.append((ts, entry, csv_path, file_prefix))
+    pool = preferred or fallback
+    if not pool:
+        target = sim_name or netlist_name
+        raise FileNotFoundError(f"No completed run found for '{target}' in {results_root}")
+    pool.sort(key=lambda item: item[0], reverse=True)
+    _, best_dir, best_csv, best_prefix = pool[0]
+    return best_dir, best_csv, best_prefix
 
 
 def write_pvt_summary_csv(
@@ -1557,18 +1600,26 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-plot", action="store_true", help="Save SVG plots without opening GUI windows (headless-safe).")
     parser.add_argument("--dry-run", action="store_true", help="Print detected PVT corners, rules, and task plan without running ngspice.")
     parser.add_argument("--status-plot", choices=["auto", "bar", "pie"], default="auto", help="Status chart style.")
+    parser.add_argument("--name", type=str, default=None, help="Override simulation name prefix (overrides **sim_name).")
     return parser.parse_args()
 
 
 def run_show_mode(args: argparse.Namespace, spice_path: Path, results_root: Path, netlist_name: str):
+    sim_name = None
+    if args.name:
+        sim_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", args.name.strip()).strip("_") or None
+    elif spice_path.is_file():
+        sim_name = parse_str_directive(spice_path.read_text(encoding="utf-8"), "sim_name")
     try:
-        run_results_dir, latest_csv = find_latest_results_dir(results_root, netlist_name)
+        run_results_dir, latest_csv, file_prefix = find_latest_results_dir(results_root, netlist_name, sim_name=sim_name)
     except FileNotFoundError as exc:
         print(f"Error: {exc}")
         sys.exit(1)
 
     print(f"Info: Loading latest results from {run_results_dir}")
-    snapshot = run_results_dir / f"{netlist_name}_netlist_snapshot.spice"
+    snapshot = run_results_dir / f"{file_prefix}_netlist_snapshot.spice"
+    if not snapshot.is_file():
+        snapshot = run_results_dir / f"{netlist_name}_netlist_snapshot.spice"
     netlist_text = (
         spice_path.read_text(encoding="utf-8") if spice_path.is_file()
         else (snapshot.read_text(encoding="utf-8") if snapshot.is_file() else "")
@@ -1619,7 +1670,7 @@ def run_show_mode(args: argparse.Namespace, spice_path: Path, results_root: Path
     print_terminal_summary(rows_by_corner, corner_order, metric_cols, plot_specs)
     render_all_plots(
         all_rows, rows_by_corner, corner_order, metric_cols, plot_specs,
-        run_results_dir, netlist_name, status_plot_type=args.status_plot, show_plots=not args.no_plot,
+        run_results_dir, file_prefix, status_plot_type=args.status_plot, show_plots=not args.no_plot,
     )
     print(f"\nResults folder: {run_results_dir}")
 
@@ -1647,6 +1698,9 @@ def main():
     nr_workers, _ = parse_int_directive(netlist_text, "nr_workers", DEFAULT_WORKERS)
     nr_mc_sims, _ = parse_int_directive(netlist_text, "nr_mc_sims", DEFAULT_MC_SIMS)
     max_failures, _ = parse_int_directive(netlist_text, "max_failures", DEFAULT_MAX_FAILURES)
+    sim_name_dir = parse_str_directive(netlist_text, "sim_name")
+    if args.name:
+        sim_name_dir = re.sub(r"[^A-Za-z0-9_.-]+", "_", args.name.strip()).strip("_") or sim_name_dir
 
     if args.workers is not None:
         nr_workers = max(1, args.workers)
@@ -1657,10 +1711,11 @@ def main():
 
     corners, extra_names, pvt_enabled = parse_pvt_config(netlist_text)
     plot_specs, filter_rules = parse_plot_config(netlist_text)
+    run_prefix = resolve_run_prefix(netlist_name, sim_name_dir, len(corners), nr_mc_sims)
 
     total_target = len(corners) * nr_mc_sims
     mode_desc = f"{len(corners)} PVT corner(s) x {nr_mc_sims} run(s)" if pvt_enabled else f"Single corner ({corners[0].label}) x {nr_mc_sims} MC run(s)"
-    print(f"Info: {mode_desc} = {total_target} target runs | workers={nr_workers}")
+    print(f"Info: Simulation '{run_prefix}' | {mode_desc} = {total_target} target runs | workers={nr_workers}")
 
     if filter_rules:
         rule_str = ", ".join(f"{v} ({' OR '.join(f'{op}{t:g}' for op, t in r)})" for v, r in filter_rules.items())
@@ -1668,6 +1723,7 @@ def main():
 
     if args.dry_run:
         print("\n=== DRY RUN PREVIEW ===")
+        print(f"  Output folder prefix: {run_prefix}_<YYYY-MM-DD_HH-MM-SS>")
         for idx, c in enumerate(corners, 1):
             _, warns = apply_pvt_to_netlist(netlist_text, c)
             warn_txt = f"  [WARN: {'; '.join(warns)}]" if warns else ""
@@ -1676,11 +1732,11 @@ def main():
         return
 
     run_ts = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    run_results_dir = results_root / f"{netlist_name}_{run_ts}"
+    run_results_dir = results_root / f"{run_prefix}_{run_ts}"
     run_results_dir.mkdir(parents=True, exist_ok=True)
     print(f"Info: Results folder -> {run_results_dir}")
 
-    (run_results_dir / f"{netlist_name}_netlist_snapshot.spice").write_text(netlist_text, encoding="utf-8")
+    (run_results_dir / f"{run_prefix}_netlist_snapshot.spice").write_text(netlist_text, encoding="utf-8")
 
     base_seed = args.seed if args.seed is not None else (int(t0 * 1000) % 2_147_483_646 + 1)
     tasks_per_corner = max(1, min(nr_mc_sims, math.ceil(nr_workers / len(corners))))
@@ -1693,7 +1749,7 @@ def main():
                     target_runs=count,
                     base_seed=base_seed,
                     base_netlist=netlist_text,
-                    netlist_name=netlist_name,
+                    netlist_name=run_prefix,
                     sim_dir=sim_dir,
                     run_results_dir=run_results_dir,
                     corner=c,
@@ -1736,7 +1792,7 @@ def main():
             res.part_file.unlink()
 
     if all_warnings:
-        err_log = run_results_dir / f"{netlist_name}_parse_errors.log"
+        err_log = run_results_dir / f"{run_prefix}_parse_errors.log"
         err_log.write_text("\n".join(all_warnings) + "\n", encoding="utf-8")
         print(f"Logged {len(all_warnings)} warning(s) -> {err_log}")
 
@@ -1748,7 +1804,7 @@ def main():
         print(f"Error: No valid simulation results collected. Check logs in {run_results_dir}")
         sys.exit(1)
 
-    final_csv = run_results_dir / f"{netlist_name}_mc_results.csv"
+    final_csv = run_results_dir / f"{run_prefix}_mc_results.csv"
     with final_csv.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=merged_fields, delimiter=";", restval="")
         writer.writeheader()
@@ -1762,7 +1818,7 @@ def main():
     for row in all_rows:
         rows_by_corner.setdefault(row["pvt_corner"], []).append(row)
 
-    summary_csv = run_results_dir / f"{netlist_name}_pvt_summary.csv"
+    summary_csv = run_results_dir / f"{run_prefix}_pvt_summary.csv"
     write_pvt_summary_csv(
         summary_csv, corners, rows_by_corner, extra_names, numeric_cols,
         has_row_status=(ROW_STATUS_COL in metric_cols),
@@ -1775,7 +1831,7 @@ def main():
 
     render_all_plots(
         all_rows, rows_by_corner, corner_order, metric_cols, plot_specs,
-        run_results_dir, netlist_name, status_plot_type=args.status_plot, show_plots=not args.no_plot,
+        run_results_dir, run_prefix, status_plot_type=args.status_plot, show_plots=not args.no_plot,
     )
 
     runtime = int(time.time() - t0)
