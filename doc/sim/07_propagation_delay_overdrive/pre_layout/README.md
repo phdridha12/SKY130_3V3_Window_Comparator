@@ -24,7 +24,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` at `±10 mV` overdrive (`0.99 V ↔ 1.01 V`, `ibias = 2 µA`, `CL = 0.1 pF`) with `S15_FINAL2` low-VOS sizing (`comparator` `M1,M3 = 1.2/2.2 m=2`, `M2,M4 = 4.0/1.0 m=4`, `M5 = 0.42/1.5 m=8`; `decision_circuit` `M1 = 2.4/2.2 nf=2`, `M2 = 0.65/0.75 m=2`, `M3 = 0.58/0.75 m=2`; `final_stage_ota` `M2,M4 = 0.75/0.5 m=2`, `M5 = 0.42/1.5 m=6`). Both edges pass the `≤ 25 ns` target (**`tPLH = 19.52 ns`**, **`tPHL = 24.18 ns`**) while simultaneously cutting `σ_VOS` by `3.4×` for Monte Carlo yield.
+Verified via real `ngspice-47` at `±10 mV` overdrive (`0.99 V ↔ 1.01 V`, `VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`, `CL = 0.1 pF`). Both transition edges satisfy the `≤ 25 ns` target (**`tPLH = 19.52 ns`**, **`tPHL = 24.18 ns`**).
 
 ## 3. Principal Code (`principal.spice`)
 

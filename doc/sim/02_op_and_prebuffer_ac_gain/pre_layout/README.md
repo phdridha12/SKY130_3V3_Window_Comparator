@@ -24,7 +24,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` probing pre-buffer analog node `v(xcomp1.x2.net2)` at `Vin = VL = 1.00 V` with `S15_FINAL2` sizing (`M3/M2 = 0.892` sub-unity decision pair + NMOS-input / PMOS-load `final_stage_ota`). Combined pre-buffer stage achieves `55.83 dB` DC gain (`+20.8 dB` over `35 dB` min spec), `-3 dB` bandwidth `7.34 MHz`, and `UGBW = 293.45 MHz` ahead of `sky130_fd_sc_hvl__buf_1`.
+Verified via real `ngspice-47` probing the pre-buffer analog output node `v(xcomp1.x2.net2)` at `Vin = VL = 1.00 V`. Combined pre-buffer gain stages achieve `55.83 dB` DC gain (`+20.8 dB` over `35 dB` min spec), `-3 dB` bandwidth `7.34 MHz`, and `UGBW = 293.45 MHz` ahead of `sky130_fd_sc_hvl__buf_1`.
 
 ## 3. Principal Code (`principal.spice`)
 

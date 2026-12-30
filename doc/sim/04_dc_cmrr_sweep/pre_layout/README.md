@@ -24,7 +24,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`100 µV` DC sweeps at `VL = 0.80 V` and `VL = 2.70 V`, `ΔVCM = 1.90 V`). Longer `L = 1.0 µm` input pair + `L = 2.2 µm` PMOS mirror in `S15_FINAL2` improved CMRR by `+6 dB`: `vos1 = -1.45 mV` (`vt1 = 0.79855 V`), `vos2 = -1.35 mV` (`vt2 = 2.69865 V`), `ΔVOS = +0.10 mV`, yielding **`CMRR = 85.58 dB`** (`+35.6 dB` above the `50 dB` min spec).
+Verified via real `ngspice-47` (`100 µV` DC sweeps at `VL = 0.80 V` and `VL = 2.70 V`, `ΔVCM = 1.90 V`). High output impedance in the differential input and current-mirror stages yields `vos1 = -1.45 mV` (`vt1 = 0.79855 V`), `vos2 = -1.35 mV` (`vt2 = 2.69865 V`), `ΔVOS = +0.10 mV`, and **`CMRR = 85.58 dB`** (`+35.6 dB` above the `50 dB` min spec).
 
 ## 3. Principal Code (`principal.spice`)
 

@@ -20,7 +20,7 @@
 | Parameter | Target Spec | Measured Value | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
 | `ileak` | Sub-nA leakage (<= 1 nA) | `0.00` (`< 1 fA` thick-oxide gate leakage) `[SIMULATED]` | pA | PASS |
-| `cin_1meg` | Report Cin @ 1 MHz | `61.60` (`<= 100 fF` spec; both `4.0/1.0 m=4` inputs) `[SIMULATED]` | fF | PASS |
+| `cin_1meg` | Report Cin @ 1 MHz | `61.60` (`<= 100 fF` spec across both comparator inputs) `[SIMULATED]` | fF | PASS |
 
 ## 2. Engineering Notes
 

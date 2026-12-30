@@ -26,7 +26,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`S15_FINAL2` schematic reference baseline for future PEX delta comparison; `VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`, `CL = 0.1 pF`, `tran 500p 5u`). Delay (`19.53 / 24.18 ns`), transitions (`1.68 / 1.38 ns`), thresholds (`0.999 / 1.401 V`), and quiescent power (`72.79 µW`) match core Suites `01`, `07`, `08`, and `10` identically.
+Verified via real `ngspice-47` (pre-layout schematic reference baseline for future PEX delta comparison; `VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`, `CL = 0.1 pF`, `tran 500p 5u`). Delay (`19.53 / 24.18 ns`), transitions (`1.68 / 1.38 ns`), thresholds (`0.999 / 1.401 V`), and quiescent power (`72.79 µW`) match core Suites `01`, `07`, `08`, and `10` identically.
 
 ## 3. Principal Code (`principal.spice`)
 

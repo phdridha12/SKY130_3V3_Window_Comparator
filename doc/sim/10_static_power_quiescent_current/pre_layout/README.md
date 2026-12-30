@@ -24,7 +24,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`) with `S15_FINAL2` low-VOS/fast sizing (`comparator/M5 m=8`, `final_stage_ota/M5 m=6`, NMOS-input 5T OTA). Nominal quiescent power is **`72.79 µW`** (`IQ = 22.06 µA`, `17.2 µW` below the `90 µW` limit), with sweep range `61.73–75.25 µW` across `Vin = 0–3.3 V` and `62.06–82.93 µW` across all 45 PVT corners.
+Verified via real `ngspice-47` (`VDD = 3.3 V`, `27 °C`, `ibias = 2 µA`). Nominal quiescent power is **`72.79 µW`** (`IQ = 22.06 µA`, `17.2 µW` below the `90 µW` ceiling), with sweep range `61.73–75.25 µW` across `Vin = 0–3.3 V` and `62.06–82.93 µW` across all 45 PVT corners.
 
 ## 3. Principal Code (`principal.spice`)
 

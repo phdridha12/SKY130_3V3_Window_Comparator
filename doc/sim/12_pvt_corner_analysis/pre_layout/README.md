@@ -27,7 +27,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` across all **45 PVT corners** (`tt, ss, ff, sf, fs × −40, 27, 125 °C × 3.0, 3.3, 3.6 V`) using `testbenches/ngspice_parallel_mc.py` with `S15_FINAL2` low-VOS/sub-25 ns sizing (`comparator` `M1,M3 = 1.2/2.2 m=2`, `M2,M4 = 4.0/1.0 m=4`, `M5 = 0.42/1.5 m=8`; `decision_circuit` `M1 = 2.4/2.2 nf=2`, `M2 = 0.65/0.75 m=2`, `M3 = 0.58/0.75 m=2`; `final_stage_ota` NMOS-input 5T OTA with `M2,M4 = 0.75/0.5 m=2`, `M5 = 0.42/1.5 m=6`). **All 45 / 45 corners passed (100% yield, 0 failures)**: worst-case `PSTAT` is **`82.93 µW`** (`ff/125°C/3.6V`, `7.1 µW` below the `90 µW` ceiling), nominal `PSTAT` is `72.79 µW`, worst-case offset across all 45 corners is `|VOS| ≤ 3.35 mV` (`4.5×` below `±15 mV`), and `VOH/VOL` track the rails cleanly (`VOH ≥ VDD − 30 µV`, `VOL ≤ 372 nV`).
+Verified via real `ngspice-47` across all **45 PVT corners** (`tt, ss, ff, sf, fs × −40, 27, 125 °C × 3.0, 3.3, 3.6 V`) using `testbenches/ngspice_parallel_mc.py`. **All 45 / 45 corners passed (100% yield, 0 failures)**: worst-case `PSTAT` is **`82.93 µW`** (`ff/125°C/3.6V`, `7.1 µW` below the `90 µW` ceiling), nominal `PSTAT` is `72.79 µW`, worst-case offset across all 45 corners is `|VOS| ≤ 3.35 mV` (`4.5×` below `±15 mV`), and `VOH/VOL` track the rails cleanly (`VOH ≥ VDD − 30 µV`, `VOL ≤ 372 nV`).
 
 ## 3. Principal Code (`principal.spice`)
 

@@ -25,7 +25,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` with `S15_FINAL2` low-VOS/sub-25 ns sizing + NMOS-input / PMOS-load `final_stage_ota` (`sky130A`, `continuous/sky130.lib.spice tt`, `VDD = 3.3 V`, `27 °C`, `vcm = 1.20 V`, `vrise = 0.20 V`, `1 mV` DC sweep step). Clean rail-to-rail window transfer (`VOH = 3.299984 V`, `VOL = 9.84 nV`) with `|VOS| = 1.50 mV` (`10×` below the `±15 mV` spec).
+Verified via real `ngspice-47` (`sky130A`, `continuous/sky130.lib.spice tt`, `VDD = 3.3 V`, `27 °C`, `vcm = 1.20 V`, `vrise = 0.20 V`, `1 mV` DC sweep step). Clean rail-to-rail window transfer (`VOH = 3.299984 V`, `VOL = 9.84 nV`) with `|VOS| = 1.50 mV` (`10×` below the `±15 mV` spec).
 
 ## 3. Principal Code (`principal.spice`)
 

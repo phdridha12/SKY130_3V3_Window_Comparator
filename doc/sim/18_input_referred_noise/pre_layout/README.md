@@ -24,7 +24,7 @@
 
 ## 2. Engineering Notes
 
-Verified via real `ngspice-47` (`noise v(xcomp1.x2.net2) Vin dec 50 1 100Meg`). Integrated input-referred RMS noise across `1 Hz–100 MHz` is **`0.613 mVrms`** (`< 1 mVrms` target and `24×` below the `±15 mV` offset spec), benefiting from the larger `S15_FINAL2` input diff pair (`16 µm²`) and PMOS mirror (`5.28 µm²`).
+Verified via real `ngspice-47` (`noise v(xcomp1.x2.net2) Vin dec 50 1 100Meg`). Integrated input-referred RMS noise across `1 Hz–100 MHz` is **`0.613 mVrms`** (`< 1 mVrms` target and `24×` below the `±15 mV` PVT offset spec).
 
 ## 3. Principal Code (`principal.spice`)
 

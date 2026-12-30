@@ -15,7 +15,7 @@
 
 ## 1. Measured Results Metrics
 
-> **Verified `[SIMULATED]` (`ngspice-47`, `sky130A` `continuous/sky130.lib.spice tt_mm`, `N = 1000` runs, `0` skipped, `S15_FINAL2` sizing + NMOS-input `final_stage_ota`):**
+> **Verified `[SIMULATED]` (`ngspice-47`, `sky130A` `continuous/sky130.lib.spice tt_mm`, `N = 1000` runs, `0` skipped):**
 
 | Parameter | Target Spec | Measured Value (`N = 1000`) | Unit | Status |
 | :--- | :--- | :--- | :-: | :-: |
